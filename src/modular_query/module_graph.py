@@ -68,8 +68,13 @@ class ModuleGraph:
         # Set verbose flag. Outputs model forward passes.
         self.verbose = verbose
 
-        # Set the expert query confidence.
+        # Set the expert query confidence: the confidence given to expert answers.
         self.expert_query_confidence = expert_query_confidence
+
+        # Probability that an expert answer is correct. None means "equal to
+        # expert_query_confidence" (the original behaviour); set it to simulate
+        # an expert whose true accuracy differs from the assumed confidence.
+        self._expert_true_accuracy: float | None = None
 
         # RNG for sampling expert values.
         self.expert_value_rng = (
@@ -81,6 +86,24 @@ class ModuleGraph:
     def reset_expert_value_rng(self, expert_value_rng: np.random.Generator) -> None:
         """Reset the expert value rng."""
         self.expert_value_rng = expert_value_rng
+
+    @property
+    def expert_true_accuracy(self) -> float:
+        """Probability that an expert answer is correct.
+
+        Hidden from policies, which only see expert_query_confidence.
+        Defaults to expert_query_confidence.
+        """
+        if self._expert_true_accuracy is None:
+            return self.expert_query_confidence
+        return self._expert_true_accuracy
+
+    @expert_true_accuracy.setter
+    def expert_true_accuracy(self, accuracy: float | None) -> None:
+        """Set the true accuracy; None ties it to expert_query_confidence."""
+        if accuracy is not None:
+            assert 0.0 <= accuracy <= 1.0, "Expert accuracy must be in [0, 1]."
+        self._expert_true_accuracy = accuracy
 
     def get_modules(self) -> set[Module]:
         """Get all modules in the graph."""
@@ -191,12 +214,12 @@ class ModuleGraph:
             if module.get_name() in expert_query_module_names:
                 # If this module is the module to query, call the expert.
                 value = module.call_expert(parent_outputs)
-                # Return true expert value with probability expert_query_confidence,
-                # opposite value with probability 1 - expert_query_confidence
+                # Return true expert value with probability expert_true_accuracy,
+                # opposite value with probability 1 - expert_true_accuracy
                 # NOTE: assumes that value is a boolean or integer in {0,1}.
                 if (
                     not disable_expert_noise
-                    and self.expert_value_rng.random() >= self.expert_query_confidence
+                    and self.expert_value_rng.random() >= self.expert_true_accuracy
                 ):
                     # Return opposite value
                     if isinstance(value, bool):

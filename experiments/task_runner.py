@@ -1,0 +1,230 @@
+"""Run single recovery tasks outside of run_experiment.py.
+
+``run_task`` repeats the per-trial loop of ``experiments/run_experiment.py``
+for one module selector and one querying algorithm ("variant"), and also
+records the decision sequence. ``tests/test_task_runner.py`` checks that it
+gives the same results as ``run_experiment``.
+
+Task streams, pilots and later experiments build on this module, so that the
+expert's true accuracy can differ from the confidence the policy assumes
+(``ModuleGraph.expert_true_accuracy``) and can change between tasks.
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from experiments.run_experiment import (
+    ConservativeTerminationCondition,
+    DummyTerminationCondition,
+    TerminationCondition,
+)
+from modular_query.modular_policy import ModularPolicy
+from modular_query.module_graph import ModuleGraph
+from modular_query.module_utils import generate_random_module_graph
+from modular_query.modules import Module, StateModule
+from modular_query.query_strategies.base import QueryStrategy
+
+VARIANTS = ("greedy", "balanced", "conservative", "balanced-2", "query-all")
+
+# Display names used in the paper.
+VARIANT_NAMES = {
+    "greedy": "Execute-First",
+    "balanced": "Query-Then-Execute",
+    "conservative": "Query-Until-Confident",
+    "balanced-2": "Query-Until-Confident-Workload-Aware",
+    "query-all": "Query-For-All",
+}
+
+
+@dataclass(frozen=True)
+class TaskOutcome:
+    """What happened in one task.
+
+    decisions lists the actions in order: "Q:<module>" for a paid query and
+    "E" for an execution.
+    """
+
+    success: bool
+    n_queries: int
+    query_cost: float
+    n_executions: int
+    task_cost: float
+    timesteps: int
+    decisions: tuple[str, ...]
+
+    @property
+    def failed_executions(self) -> int:
+        """Executions that did not complete the task."""
+        return self.n_executions - int(self.success)
+
+    @property
+    def total_cost(self) -> float:
+        """Failure cost plus query cost."""
+        return self.task_cost + self.query_cost
+
+
+def make_task_graph(
+    rng: np.random.Generator,
+    num_modules: int = 10,
+    num_failures: int = 3,
+    module_confidences: tuple[float, float] = (1.0, 0.1),
+    query_cost: float = 0.32,
+    expert_confidence: float = 1.0,
+    edge_probability: float = 0.3,
+) -> ModuleGraph:
+    """Generate an all-AND task graph as run_experiment.py does.
+
+    module_confidences is (correct, incorrect) module confidence. Query
+    costs are equal for all modules (no query-cost noise).
+    """
+    return generate_random_module_graph(
+        num_modules=num_modules,
+        edge_probability=edge_probability,
+        query_cost=query_cost,
+        rng=rng,
+        num_incorrect_modules=num_failures,
+        correct_module_confidence=module_confidences[0],
+        incorrect_module_confidence=module_confidences[1],
+        redundancy="AND",
+        expert_query_confidence=expert_confidence,
+        query_cost_noise_width_fraction=0.0,
+    )
+
+
+def _termination_conditions(
+    variant: str,
+) -> tuple[TerminationCondition, TerminationCondition]:
+    """Loop and pre-query termination conditions, as in run_experiment."""
+    if variant not in VARIANTS:
+        raise ValueError(f"Invalid variant: {variant}")
+    if variant == "conservative":
+        return ConservativeTerminationCondition(thresh=0.5), DummyTerminationCondition()
+    return DummyTerminationCondition(), DummyTerminationCondition()
+
+
+def run_task(
+    module_graph: ModuleGraph,
+    variant: str,
+    strategy: QueryStrategy,
+    horizon: int,
+    expert_rng: np.random.Generator,
+    correct_answer_cost: float = 0.0,
+    incorrect_answer_cost: float = 1.0,
+    state: bool = True,
+) -> TaskOutcome:
+    """Run one task until success or until the horizon is reached.
+
+    The policy assumes module_graph.expert_query_confidence for expert
+    answers; answers are correct with module_graph.expert_true_accuracy.
+    All modules are treated as AND gates, as in the all-AND graphs.
+    """
+    loop_termination, pre_query_termination = _termination_conditions(variant)
+
+    # Ground truth: every module answered correctly by the expert.
+    assert isinstance(module_graph.root, StateModule)
+    module_graph.root.set_state(state)
+    queryable = {m.get_name() for m in module_graph.get_modules()} - {"state"}
+    values, _, _ = module_graph.compute_values(
+        expert_query_module_names=queryable,
+        expert_values_cache={},
+        disable_expert_noise=True,
+    )
+    ground_truth = values[module_graph.leaf]
+    name_to_module = {m.get_name(): m for m in module_graph.get_modules()}
+
+    strategy.reset()
+    strategy.and_modules = set(queryable)
+    module_graph.reset_expert_value_rng(expert_rng)
+    policy = ModularPolicy(
+        module_graph=module_graph,
+        query_strategy=strategy,
+        verbose=False,
+        variant=variant,
+    )
+
+    query_cost = 0.0
+    task_cost = 0.0
+    n_queries = 0
+    n_executions = 0
+    timesteps = 0
+    correct = False
+    decisions: list[str] = []
+
+    def execute(action: object) -> None:
+        nonlocal correct, timesteps, n_executions, task_cost
+        correct = action == ground_truth
+        timesteps += 1
+        n_executions += 1
+        task_cost += correct_answer_cost if correct else incorrect_answer_cost
+        decisions.append("E")
+
+    def record_query(cost: float, queried: bool, module: Module | None) -> None:
+        nonlocal query_cost, n_queries, timesteps
+        query_cost += cost
+        if queried:
+            assert module is not None
+            n_queries += 1
+            timesteps += 1
+            decisions.append(f"Q:{module.get_name()}")
+
+    if variant == "greedy":
+        action, _, _ = policy.forward_pass_only(state)
+        execute(action)
+
+    while timesteps < horizon and not correct:
+        action, cost, queried, module, pre_conf, post_conf, _ = policy.get_action(
+            state=state
+        )
+        record_query(cost, queried, module)
+        if timesteps >= horizon:
+            break
+
+        if variant in ("conservative", "balanced-2", "query-all"):
+            while (
+                queried
+                and module is not None
+                and not loop_termination.evaluate(
+                    new_confidences=post_conf,
+                    old_confidences=pre_conf,
+                    queried_module=module,
+                    current_query_cost=cost,
+                    and_modules=strategy.and_modules,
+                    or_modules=strategy.or_modules,
+                    module_name_to_module=name_to_module,
+                )
+            ):
+                action, cost, queried, module, pre_conf, post_conf, _ = (
+                    policy.get_action(state=state)
+                )
+                if (
+                    queried
+                    and module is not None
+                    and pre_query_termination.evaluate(
+                        new_confidences=post_conf,
+                        old_confidences=pre_conf,
+                        queried_module=module,
+                        current_query_cost=cost,
+                        and_modules=strategy.and_modules,
+                        or_modules=strategy.or_modules,
+                        module_name_to_module=name_to_module,
+                    )
+                ):
+                    break
+                record_query(cost, queried, module)
+                if timesteps >= horizon:
+                    break
+
+        if timesteps >= horizon:
+            break
+        execute(action)
+
+    return TaskOutcome(
+        success=bool(correct),
+        n_queries=n_queries,
+        query_cost=query_cost,
+        n_executions=n_executions,
+        task_cost=task_cost,
+        timesteps=timesteps,
+        decisions=tuple(decisions),
+    )
