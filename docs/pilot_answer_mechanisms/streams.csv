@@ -1,0 +1,17 @@
+rule,mechanism,scenario,phase,fixed_success_rate,switched_success_rate,fixed_cost_with_penalty,switched_cost_with_penalty,fixed_minus_switched,diff_ci_low,diff_ci_high,fixed_minus_switched_without_penalty,n_streams
+Query-Until-Confident,combined,degradation,after,0.5650,0.0840,10.9660,15.5322,-4.5662,-4.8756,-4.2718,0.2438,100
+Query-Until-Confident,combined,degradation,before,0.9810,0.9810,2.4348,2.4348,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident,combined,improvement,after,0.9623,0.9823,4.7518,2.2901,2.4617,2.3533,2.5796,2.2617,100
+Query-Until-Confident,combined,improvement,before,0.0850,0.0850,15.5212,15.5212,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident,original,degradation,after,0.6560,0.0000,9.3792,16.4000,-7.0208,-7.3128,-6.7264,-0.4608,100
+Query-Until-Confident,original,degradation,before,0.9237,0.9237,3.3106,3.3106,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident,original,improvement,after,0.0000,0.9190,16.4000,3.2891,13.1109,12.9203,13.3100,3.9209,100
+Query-Until-Confident,original,improvement,before,0.0000,0.0000,16.4000,16.4000,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident-Workload-Aware,combined,degradation,after,0.3330,0.3330,18.9690,18.9690,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident-Workload-Aware,combined,degradation,before,0.7180,0.7180,8.5740,8.5740,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident-Workload-Aware,combined,improvement,after,0.7433,0.7433,7.8900,7.8900,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident-Workload-Aware,combined,improvement,before,0.3237,0.3237,19.2210,19.2210,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident-Workload-Aware,original,degradation,after,0.3330,0.0067,18.9690,29.1267,-10.1577,-10.5987,-9.7090,-6.8943,100
+Query-Until-Confident-Workload-Aware,original,degradation,before,0.7180,0.7180,8.5740,8.5740,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident-Workload-Aware,original,improvement,after,0.0097,0.7433,29.0397,7.8900,21.1497,20.7193,21.5850,13.8130,100
+Query-Until-Confident-Workload-Aware,original,improvement,before,0.0060,0.0060,29.1460,29.1460,0.0000,0.0000,0.0000,0.0000,100

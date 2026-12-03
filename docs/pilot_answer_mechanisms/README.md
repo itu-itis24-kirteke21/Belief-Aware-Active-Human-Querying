@@ -122,4 +122,123 @@ questions at moderate reliability, decides whether knowing the true value helps.
 
 ## Results
 
-Pending the full run.
+Full run on 2026-12-04: 86,400 grid tasks and 96,000 stream tasks, about 31
+minutes on 8 cores. The first attempt was stopped partway and saved nothing; it
+was rerun unchanged. Tables: `pass_rates.csv`, `correct_vs_best.csv`,
+`grid_summary.csv`, `streams.csv`. The "original" rows repeat the
+fixed-confidence pilot exactly (288 cells, identical success and cost).
+
+![Correct value minus best fixed value](correct_vs_best.png)
+
+| Algorithm | Mechanism | A: passing (of 24) | B: a wrong value matters | Success, correct value | Success, best value |
+|---|---|---|---|---|---|
+| Workload-Aware | original | 10 | 10 | 0.33 | 0.52 |
+| Workload-Aware | combined | 21 | 3 | 0.48 | 0.52 |
+| Workload-Aware | combined-40 | 21 | 3 | 0.48 | 0.52 |
+| Query-Until-Confident | original | 9 | 9 | 0.35 | 0.76 |
+| Query-Until-Confident | combined | 15 | 19 | 0.60 | 0.74 |
+| Query-Until-Confident | combined-40 | 18 | 23 | 0.69 | 0.83 |
+
+Success columns are means over the 24 conditions.
+
+### Predictions checked
+
+| # | Prediction | Result |
+|---|---|---|
+| 1 | Original: A fails for both | Confirmed: 10 and 9 of 24. |
+| 2 | Workload-Aware, combined: 21 of 24, failing only at q = 0.64 with accuracy 0.5-0.7; B in those 3 only | Confirmed exactly, with 20 and 40 steps. |
+| 3 | Query-Until-Confident, combined: passes at accuracy >= 0.8, fails at <= 0.6 in most query costs, 0.7 uncertain | Confirmed. Passes at accuracy 0.8 and above, and at 0.7 except q = 0.64 (gap 1.09). Fails in all 8 conditions at 0.6 and 0.5: 15 of 24. B: 19. |
+| 4 | Query-Until-Confident, combined-40: better at 0.6-0.7, still short of A | Confirmed: 18 of 24. All conditions at 0.7 and above pass; 6 of the 8 at 0.6 and 0.5 fail. B: 23. |
+| 5 | Streams: Workload-Aware combined equal; Query-Until-Confident combined helps after improvement, keeping is cheaper after degradation (C fails) | Confirmed. Keeping minus switching after the change: Workload-Aware 0.00 in both directions. Query-Until-Confident: +2.46 [2.35, 2.58] after improvement, -4.57 [-4.88, -4.27] after degradation. |
+
+![Keeping minus switching after the change](streams_keep_minus_switch.png)
+
+### Why the correct value still loses at low reliability
+
+At accuracy 0.6 and q = 0.32, Query-Until-Confident with combined answers:
+
+| Assumed value | Queries per task | Success | Cost incl. penalty |
+|---|---|---|---|
+| 0.6 (correct) | 19.6 | 0.08 | 15.55 |
+| 0.9 | 9.3 | 0.47 | 12.83 |
+
+The algorithm asks until its estimated success reaches 0.5. With a correct
+belief at 0.6, that takes more agreeing answers than 20 steps allow. A policy
+that overstates the expert acts sooner, and after a failed execution it asks
+again. The stopping rule ignores query and failure costs, so a correct belief
+makes it ask too much. With 40 steps the correct value reaches success 0.41,
+against 0.66 for 0.9.
+
+Without the penalty for an unfinished task, the correct value is the cheapest
+at q <= 0.32 (gap 0.00). As in the fixed-confidence pilot, cost alone hides a
+near-zero success rate.
+
+### Side effect: combining answers hurts an overconfident B0
+
+At accuracy 0.6 and q = 0.32, assuming 1.0 succeeds in 0.32 of tasks with
+combined answers and 0.59 with the original mechanism; assuming 0.9 succeeds in
+0.47 and 0.61. The original's discarding of downstream answers (see
+Mechanisms) acts as an accidental retry, which the combined mechanism removes.
+B0 must therefore also be reported under the original mechanism (D7).
+
+### Candidate H1 regime
+
+Query-Until-Confident with combined answers, 40 steps, accuracy 0.7-1.0:
+
+- **A** holds in all 16 conditions.
+- **B:** a wrong value now matters in both directions. Compared with the
+  correct value:
+
+  | Assumed value | Extra cost per task (mean) | Conditions with at least 1.0 extra |
+  |---|---|---|
+  | 0.2 too low | 4.02 | 44% |
+  | 0.1 too low | 0.82 | 25% |
+  | 0.1 too high | 2.77 | 50% |
+  | 0.2 too high | 6.06 | 88% |
+
+  A mismatch of 0.1 is often a small-difference condition.
+- **C** is untested there: the streams above change between 0.9 and 0.6 with
+  20 steps.
+
+## Conclusions
+
+1. **Workload-Aware cannot test H1, even with the change.** Once it skips
+   unworthy queries, a fixed confidence barely matters (3 of 24 conditions).
+   It is a small-difference control: a learned reliability should neither help
+   nor hurt there.
+2. **Query-Until-Confident with combined answers is the only setting where A
+   and B mostly hold.** With 40 steps and accuracy 0.7-1.0, both hold in every
+   condition.
+3. **Below 0.7 the correct value loses.** Query-Until-Confident's stopping rule
+   ignores costs, so a calibrated belief makes it over-ask. A plug-in baseline
+   (B1, B2) inherits this rule. At low reliability, learning the true value
+   should then make it worse than an overconfident B0. This supports the
+   proposal's claim that substituting a posterior mean is not enough. It also
+   says where plug-in learning is expected to fail, which is the gap a
+   cost-aware rule (B3) has to close.
+
+## Addendum: streams in the candidate regime
+
+Query-Until-Confident, query cost 0.32, accuracy 0.9 to 0.7 and 0.7 to 0.9 at
+task 31, 100 streams; mechanisms original and combined-40
+(`python -m experiments.pilot_answer_mechanisms --regime-check`).
+
+### Predictions (recorded before the run)
+
+From the matching grid cells (100 tasks each, ± 95% interval). A 4-stream
+smoke test of the script was seen first; its combined-40 improvement
+difference was +0.48.
+
+| Mechanism | Change | Keep: success / cost | Switch: success / cost | Keep minus switch |
+|---|---|---|---|---|
+| combined-40 | 0.9 to 0.7 | 0.84 / 10.70 ± 2.25 | 0.86 / 9.53 ± 1.90 | +1.18 ± 1.28 |
+| combined-40 | 0.7 to 0.9 | 1.00 / 2.47 ± 0.23 | 1.00 / 2.15 ± 0.48 | +0.33 ± 0.32 |
+| original | 0.9 to 0.7 | 0.71 / 8.48 ± 1.67 | 0.00 / 16.40 | -7.92 ± 1.67 |
+| original | 0.7 to 0.9 | 0.00 / 16.40 | 0.93 / 3.15 ± 1.05 | +13.25 ± 1.05 |
+
+C is expected to hold for combined-40, with small effects in both directions,
+and to fail for the original mechanism after the degradation.
+
+### Results
+
+Pending the run.

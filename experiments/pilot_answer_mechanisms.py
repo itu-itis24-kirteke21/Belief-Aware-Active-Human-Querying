@@ -73,6 +73,11 @@ ASSUMED_CONFIDENCES = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5)
 GRID_TASKS = 100
 STREAM_QUERY_COST = 0.32
 
+# Regime check: streams inside the candidate H1 regime (accuracy 0.7-1.0).
+REGIME_RULE = "conservative"
+REGIME_SCENARIOS = {"degradation": (0.9, 0.7), "improvement": (0.7, 0.9)}
+REGIME_MECHANISMS = ("original", "combined-40")
+
 # Pilot value for the cost of an unfinished task (roadmap step 02 sets it).
 TIMEOUT_PENALTY = 10.0
 # A condition passes when the correct value costs at most this much more per
@@ -142,10 +147,11 @@ def grid_job(args: tuple[str, str, float, float, int]) -> list[dict[str, Any]]:
     return rows
 
 
-def stream_job(args: tuple[str, str, str, str, int]) -> list[dict[str, Any]]:
-    """One stream of tasks; accuracy changes at CHANGE_AT."""
-    rule, mechanism, scenario, policy, stream = args
-    before, after = STREAM_SCENARIOS[scenario]
+def stream_job(
+    args: tuple[str, str, str, tuple[float, float], str, int],
+) -> list[dict[str, Any]]:
+    """One stream of tasks; accuracy changes from before to after at CHANGE_AT."""
+    rule, mechanism, scenario, (before, after), policy, stream = args
     rows = []
     for task in range(STREAM_LENGTH):
         changed = task >= CHANGE_AT
@@ -190,15 +196,30 @@ def run_all(results_dir: Path, quick: bool) -> None:
         results_dir / "grid_tasks.csv", index=False
     )
     stream_args = [
-        (rule, mechanism, scenario, policy, stream)
+        (rule, mechanism, scenario, accuracies, policy, stream)
         for rule in RULES
         for mechanism in STREAM_MECHANISMS
-        for scenario in STREAM_SCENARIOS
+        for scenario, accuracies in STREAM_SCENARIOS.items()
         for policy in STREAM_POLICIES
         for stream in range(n_streams)
     ]
     _run_parallel("streams", stream_job, stream_args).to_csv(
         results_dir / "stream_tasks.csv", index=False
+    )
+
+
+def run_regime_check(results_dir: Path, quick: bool) -> None:
+    """Streams with accuracy 0.9 <-> 0.7, Query-Until-Confident only."""
+    results_dir.mkdir(parents=True, exist_ok=True)
+    stream_args = [
+        (REGIME_RULE, mechanism, scenario, accuracies, policy, stream)
+        for mechanism in REGIME_MECHANISMS
+        for scenario, accuracies in REGIME_SCENARIOS.items()
+        for policy in STREAM_POLICIES
+        for stream in range(4 if quick else STREAMS)
+    ]
+    _run_parallel("regime streams", stream_job, stream_args).to_csv(
+        results_dir / "regime_stream_tasks.csv", index=False
     )
 
 
@@ -452,9 +473,24 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-run", action="store_true", help="Reuse saved runs.")
     parser.add_argument("--quick", action="store_true", help="Few tasks; smoke test.")
+    parser.add_argument(
+        "--regime-check",
+        action="store_true",
+        help="Only the streams with accuracy 0.9 <-> 0.7 (Query-Until-Confident).",
+    )
     args = parser.parse_args()
     results_dir = RESULTS_DIR / "quick" if args.quick else RESULTS_DIR
     output_dir = results_dir / "figures" if args.quick else OUTPUT_DIR
+    if args.regime_check:
+        if not args.skip_run:
+            run_regime_check(results_dir, args.quick)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        regime = summarize_streams(pd.read_csv(results_dir / "regime_stream_tasks.csv"))
+        regime.to_csv(
+            output_dir / "regime_streams.csv", index=False, float_format="%.4f"
+        )
+        print(regime.round(3).to_string(index=False))
+        return
     if not args.skip_run:
         run_all(results_dir, args.quick)
     summarize_and_plot(results_dir, output_dir)
