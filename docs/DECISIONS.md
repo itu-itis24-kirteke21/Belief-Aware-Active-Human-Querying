@@ -19,7 +19,7 @@ old entries. Add a decision to this log when it is made.
 - **Decision:** Fork empriselab/modular-query and work on the `project` branch,
   starting from `feature/noisy-experts` at f787f44, the only branch that
   simulates noisy experts. `main` and `feature/noisy-experts` stay as upstream.
-- **Status:** agreed (pending team). Furkan.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 - **Why:** The proposal builds on this simulator, and pinning the commit makes
   every result reproducible.
 
@@ -28,7 +28,7 @@ old entries. Add a decision to this log when it is made.
 - **Decision:** `proposal/Proposal.tex` and `proposal/Proposal.pdf` live in the
   repository, so every team member edits the same file. The PDF stays at 5
   pages.
-- **Status:** agreed (pending team). Furkan.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 
 ## D3. Step 01 reference experiment: App. F.6 / Fig. 11 (2026-12-03)
 
@@ -46,7 +46,7 @@ old entries. Add a decision to this log when it is made.
     hidden from the policy.
   - Our experiments draw expert noise per task instead of reusing one sequence.
   - By default the code behaves as released.
-- **Status:** agreed (pending team). Furkan.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 - **Why:** In F.6 a single parameter sets both values, so a misspecified
   confidence is never tested. The shared noise also hid the effect of accuracy:
   at 0.8, success is 1.0 with shared noise and 0.66-0.89 with redrawn noise.
@@ -56,7 +56,7 @@ old entries. Add a decision to this log when it is made.
 
 - **Decision:** Commit each pilot's design and predictions before its full run,
   and report deviations openly.
-- **Status:** agreed (pending team). Furkan.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 
 ## D6. Main querying algorithm: Query-Until-Confident (2026-12-03)
 
@@ -73,7 +73,7 @@ old entries. Add a decision to this log when it is made.
   - Report the best fixed value per condition, chosen on separate seeds, as an
     information-privileged reference next to the true-reliability oracle.
   - Report B0 also under the original mechanism (source protocol).
-- **Status:** agreed (pending team). Furkan.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 - **Why:** In the original algorithms, the correct value is often not B0's best
   fixed value.
 - **Evidence:** `docs/pilot_fixed_confidence/README.md`.
@@ -83,7 +83,7 @@ old entries. Add a decision to this log when it is made.
 - **Decision:** Keep the source's behavior: the expert answers about a module
   given its current inputs, so two wrong answers can cancel. Say so in the
   proposal.
-- **Status:** agreed (pending team). Furkan.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 - **Why:** It matches the proposal's audit definition (correct "for its saved
   inputs") and the source code. It makes low reliability cheaper: with every
   answer wrong, 24% of tasks still succeed.
@@ -92,7 +92,7 @@ old entries. Add a decision to this log when it is made.
 
 - **Decision:** Charge a penalty when a task hits the step limit, and report
   success next to cost in every table. Step 02 sets the value; pilots use 10.
-- **Status:** agreed (pending team). Furkan.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 - **Why:** The repository charges only the queries of an unfinished task, so
   never executing looked cheap and hid a 0% success rate.
 
