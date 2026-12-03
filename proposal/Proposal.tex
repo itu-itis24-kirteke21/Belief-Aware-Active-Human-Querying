@@ -137,7 +137,6 @@ budgets are fixed before testing. This is our formulation, not the source
 paper's original objective. Reliability learning persists across tasks;
 task-specific corrections and caches do not.
 
-\newpage
 \subsection*{Bounded value-of-information approximation}
 We will use a small rollout planner, not an exact POMDP solver. For each
 available action, estimate its immediate cost and the cost of completing the
@@ -171,33 +170,43 @@ query strategies, and pre/post-query information. We must add the audit pool,
 hidden time-varying expert process, belief updates, and rollout controller.
 The Python 3.11+ code uses NumPy, NetworkX, pandas, plotting tools, and
 AMPL/Pyomo-related dependencies. With the unmodified code, we reproduced
-Fig.~11 of App.~F.6 (10-module graphs, 100 trials): query cost, failed
-attempts, task cost, and timesteps match the published plot for every method
-and confidence level; computation time is hardware-dependent. In this code,
-one parameter sets both the expert's accuracy and the confidence policies
-assign to its answers, so F.6 never tests a misspecified fixed value, and all
-trials reuse one expert-noise sequence. We will separate the two and redraw the
-noise per trial. MIP, which needs an external solver and is disabled in F.6,
-is not a prerequisite.
+Fig.~11 of App.~F.6 (10-module graphs, 100 trials); every non-timing value
+matches the published plot. In this code, one parameter sets both the expert's
+accuracy and the confidence policies assign to its answers, so F.6 never tests
+a misspecified fixed value, and all trials reuse one expert-noise sequence. We
+separated the two and redraw the noise per task. Pilots then showed that asking
+again never raises an answer's confidence, so values below about 0.8 are
+unusable: the workload-aware strategy (\texttt{balanced-2}) stops after one
+answer, and query-until-confident (\texttt{conservative}) re-asks until the
+step cap. We therefore combine repeated answers to the same inputs by majority
+(confidence $1/(1+((1-c)/c)^m)$ at margin $m$) and let workload-aware querying
+skip unworthy queries. MIP, which needs an external solver and is disabled in
+F.6, is not a prerequisite.
 
 \textbf{Scenarios.} Begin with 5- and 10-module AND/OR graphs, then mixed
-graphs if feasible. Test stationary high and moderate/low reliability,
-abrupt degradation, gradual drift, and recovery. Change query and audit costs
-independently. Reliability schedules are hidden from policies. Cap per-task
-decisions and audits; pre-generate external randomness for paired comparisons.
+graphs if feasible. Test stationary high (0.9--1.0), moderate (0.7--0.8), and
+low (about 0.6) reliability, abrupt degradation, gradual drift, and recovery.
+Change query and audit costs independently. Reliability schedules are hidden
+from policies. Cap per-task decisions (40 for 10 modules) and audits;
+pre-generate external randomness for paired comparisons. As in the source, a
+wrong answer flips the correct output for the current inputs, so two wrong
+answers can cancel.
 
-\textbf{Baselines and fairness.} B0 is the original querying strategy with a
-fixed expert-confidence parameter $c_{\text{expert}}$ , evaluated under the source protocol first.
-B1 uses a stationary Bayesian posterior mean; B2 uses a windowed posterior
-mean; B3 is our rollout-based policy. An optional true-reliability oracle is
-an information-privileged benchmark only. For the main method comparison,
+\textbf{Baselines and fairness.} The main strategy is query-until-confident with
+combined answers; workload-aware querying, nearly insensitive to
+$c_{\text{expert}}$ in pilots, is a control where learning should not matter.
+B0 fixes $c_{\text{expert}}$ above and below the true reliability, under the
+released mechanism first, then the combined one. B1 uses a stationary Bayesian posterior
+mean; B2 uses a windowed posterior mean; B3 is our rollout-based policy. An
+optional true-reliability oracle and the best fixed value per condition, chosen
+on separate seeds, are information-privileged benchmarks only. For the main method comparison,
 also give B0--B2 the same audit action, price, cap, and a tuned fixed/budgeted
 audit schedule; B0 ignores labels by definition. Report budgets and realized
 information costs. Separately replay matched audit histories for B1--B3 to
 isolate the decision rule from extra feedback. No-audit B0 comparisons are
 explicit information-regime comparisons, not proof of algorithmic superiority.
 
-\textbf{Analysis.} Primary metric: cumulative failure+query+audit cost.
+\textbf{Analysis.} Primary metric: cumulative failure/timeout+query+audit cost.
 Also report success, query/audit counts, querying workload, verification cost,
 reliability estimation error, post-change recovery time, and CPU latency.
 Hidden truth is used only for evaluation. Use disjoint development and test
@@ -205,6 +214,12 @@ graph/seed/schedule sets; no tuning on test streams. Target 20 independent
 master seeds with paired runs and 95\% cluster-bootstrap intervals. Ablate
 learning, drift adaptation, VOI, graph-aware benefit, and auditing; prioritize
 VOI and adaptation. Report effect sizes and negative results, not just significance.
+Pilots locate a likely failure of plug-in learning: query-until-confident stops
+at estimated success 0.5 whatever the costs, so a lower, correct belief asks
+more. Near reliability 0.6 the correct value lost to an overconfident one, and
+after a drop, switching to the true value raised cost. We thus expect H1 mainly
+at 0.7--1.0, H2 to depend on the change direction, and H3's gains where
+plug-ins over-ask.
 
 \newpage
 \section{Expected Contributions and Limitations}

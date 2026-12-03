@@ -105,7 +105,7 @@ old entries. Add a decision to this log when it is made.
   - combine repeated answers, and let Workload-Aware skip unworthy queries;
   - stop re-asking answered modules;
   - use B3 as the decision rule.
-- **Status:** open. The first candidate is being piloted.
+- **Status:** open at the time; decided in D12.
 - **Evidence:** `docs/pilot_answer_mechanisms/README.md`.
 
 ## D11. Low-reliability setting around 0.6, not 0.4 (2026-12-03)
@@ -114,3 +114,55 @@ old entries. Add a decision to this log when it is made.
 - **Status:** proposed.
 - **Why:** In Boolean modules, an accuracy below 0.5 makes the opposite of an
   answer more informative than the answer itself.
+
+## D12. Combine repeated answers; Query-Until-Confident with 40 steps (2026-12-04)
+
+Replaces D10.
+
+- **Decision:**
+  - Repeated answers to a module with the same inputs are combined by
+    majority. With margin m between the two values, the answer's confidence is
+    1/(1+((1-c)/c)^m); a single answer keeps c, a tie gives 0.5.
+  - Workload-Aware skips a module whose query is not worth its cost and checks
+    the next one, instead of stopping.
+  - Both are options of `ModularPolicy`, off by default.
+  - Main querying algorithm: Query-Until-Confident with combined answers and a
+    step cap of 40 for 10-module graphs.
+  - Workload-Aware with skipping is a small-difference control: a learned
+    reliability should neither help nor hurt it.
+- **Status:** agreed (pending team). Furkan asked to update the proposal from
+  the pilot results.
+- **Why:** In this setting at accuracy 0.7-1.0, the correct value is within 1.0
+  of the best fixed value in all 16 conditions, and the worst fixed value costs
+  at least 1.0 more in all 16. With Workload-Aware, a wrong value matters in
+  only 3 of 24 conditions. With 20 steps, Query-Until-Confident times out more
+  often and fails one of the 16 conditions.
+- **Evidence:** `docs/pilot_answer_mechanisms/README.md`.
+
+## D13. Proposal updated with the step 01 results (2026-12-04)
+
+- **Decision:** The proposal now states:
+  - the released mechanism's limit and the change in D12;
+  - reliability levels: high 0.9-1.0, moderate 0.7-0.8, low about 0.6
+    (replaces D11);
+  - the step cap of 40 and that two wrong answers can cancel (D8);
+  - B0 at values above and below the truth, under both mechanisms, and the
+    best fixed value as a privileged reference (D7);
+  - the expected weak spot of plug-in learning (D14).
+- **Status:** agreed (pending team). Furkan.
+- **Evidence:** `proposal/Proposal.tex`, Experimental Design.
+
+## D14. H2 under a cost-blind stopping rule (2026-12-04)
+
+- **Question:** Query-Until-Confident stops when estimated success reaches 0.5,
+  whatever the costs. A lower, correct belief therefore makes it ask more. In
+  pilots, switching to the new true value after a drop raised cost: by 4.57 per
+  task from 0.9 to 0.6 (20 steps) and by 0.48 from 0.9 to 0.7 (40 steps). After
+  a rise it lowered cost by 2.46 and 0.45. So B2 may beat B1 only after rises.
+- **Options:**
+  - keep H2 as written and report the direction-dependent result;
+  - test H2 with B3, whose rule prices queries;
+  - narrow H2 to changes in one direction.
+- **Status:** open. The proposal keeps H1-H3 unchanged and records this as an
+  expectation.
+- **Evidence:** `docs/pilot_answer_mechanisms/README.md`, both stream sections.

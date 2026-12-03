@@ -197,8 +197,9 @@ Query-Until-Confident with combined answers, 40 steps, accuracy 0.7-1.0:
   | 0.2 too high | 6.06 | 88% |
 
   A mismatch of 0.1 is often a small-difference condition.
-- **C** is untested there: the streams above change between 0.9 and 0.6 with
-  20 steps.
+- **C** is not tested by the streams above, which change between 0.9 and 0.6
+  with 20 steps. The addendum tests it: it holds after an improvement and fails
+  by 0.48 per task after a degradation.
 
 ## Conclusions
 
@@ -241,4 +242,29 @@ and to fail for the original mechanism after the degradation.
 
 ### Results
 
-Pending the run.
+48,000 tasks in 161 s; table `regime_streams.csv`. After the change, cost per
+task includes the penalty; intervals are 95% bootstrap over streams.
+
+| Mechanism | Change | Keep: success / cost | Switch: success / cost | Keep minus switch | Predicted |
+|---|---|---|---|---|---|
+| combined-40 | 0.9 to 0.7 | 0.87 / 8.83 | 0.86 / 9.31 | -0.48 [-0.73, -0.21] | +1.18 ± 1.28 |
+| combined-40 | 0.7 to 0.9 | 1.00 / 2.60 | 1.00 / 2.15 | +0.45 [0.39, 0.52] | +0.33 ± 0.32 |
+| original | 0.9 to 0.7 | 0.73 / 7.75 | 0.00 / 16.40 | -8.65 [-8.90, -8.40] | -7.92 ± 1.67 |
+| original | 0.7 to 0.9 | 0.00 / 16.40 | 0.92 / 3.29 | +13.11 [12.92, 13.31] | +13.25 ± 1.05 |
+
+- **Original:** both rows match their predictions. The large effects come from
+  Query-Until-Confident never executing at an assumed 0.7.
+- **combined-40, improvement:** matches the prediction. C holds.
+- **combined-40, degradation:** the sign is wrong. Keeping the old 0.9 is
+  cheaper by 0.48 per task, and the interval lies below 0, so C fails there.
+  The prediction came from 100 grid tasks with a wide interval; the streams
+  have 3,000 tasks after the change.
+- Both combined-40 effects are below the 1.0 margin. In this regime, knowing the
+  new value at once is worth less than 0.5 per task, in either direction.
+
+**Consequence for H2.** A plug-in baseline that tracks a change (B2) can gain
+at most these amounts over one that does not (B1). Between 0.7 and 0.9 the
+expected effect is small; after a degradation it may be negative, as it is for
+0.9 to 0.6 above (-4.57). The reason is the same as at low reliability:
+Query-Until-Confident's stopping rule ignores costs, so a lower, correct belief
+makes it ask more.

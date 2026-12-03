@@ -1,0 +1,9 @@
+rule,mechanism,scenario,phase,fixed_success_rate,switched_success_rate,fixed_cost_with_penalty,switched_cost_with_penalty,fixed_minus_switched,diff_ci_low,diff_ci_high,fixed_minus_switched_without_penalty,n_streams
+Query-Until-Confident,combined-40,degradation,after,0.8743,0.8583,8.8259,9.3076,-0.4817,-0.7316,-0.2137,-0.3217,100
+Query-Until-Confident,combined-40,degradation,before,0.9990,0.9990,2.3120,2.3120,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident,combined-40,improvement,after,0.9997,1.0000,2.6040,2.1534,0.4506,0.3885,0.5181,0.4472,100
+Query-Until-Confident,combined-40,improvement,before,0.8590,0.8590,9.2888,9.2888,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident,original,degradation,after,0.7333,0.0000,7.7481,16.4000,-8.6519,-8.9024,-8.3959,-1.3185,100
+Query-Until-Confident,original,degradation,before,0.9237,0.9237,3.3106,3.3106,0.0000,0.0000,0.0000,0.0000,100
+Query-Until-Confident,original,improvement,after,0.0000,0.9190,16.4000,3.2891,13.1109,12.9203,13.3100,3.9209,100
+Query-Until-Confident,original,improvement,before,0.0000,0.0000,16.4000,16.4000,0.0000,0.0000,0.0000,0.0000,100
