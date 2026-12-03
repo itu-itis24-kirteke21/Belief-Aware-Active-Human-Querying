@@ -13,17 +13,18 @@ code before changing anything. Run on 2026-12-03.
 | Figure settings | as `experiments/plot_appendix_ivs.py`: graph size 10; top row fixes Query-Until-Confident-Workload-Aware, bottom row fixes GraphQuery; medians, mean for Task Cost |
 | Runtime | about 65 s on 8 CPU cores |
 
-Outputs: `fig11_values.csv` (every plotted point), `fig11_reproduced.png/.pdf`.
+Outputs:
+- `fig11_values.csv`: every plotted point.
+- `plot_appendix_ivs_05_expert_query_confidence.pdf`: the figure drawn by the
+  original plotting code (`experiments/plot_appendix_ivs.py`).
+- `fig11_reproduced.png/.pdf`: the same values drawn with numpy and matplotlib
+  only, for machines where pandas cannot be loaded.
 
 ### Differences from the original run
 
 - **Graph sizes 5 and 10 only** (original: 5 to 100). Fig. 11 uses size 10.
   Graphs come from one random stream in size order, so running size 5 first
   gives the same size-10 graphs as the full configuration.
-- **Figure drawn without pandas.** Windows Smart App Control blocked the pandas
-  binaries on the machine used, so `reproduce_f6.py` builds the table and figure
-  with numpy and matplotlib. Where pandas loads, it also produces the original
-  `plot_appendix_ivs` figure.
 - MIP is disabled, as in the original configuration.
 
 ## Acceptance criteria (agreed before running)
