@@ -162,16 +162,23 @@ alone. We will bound graph size and rollout samples, and report sensitivity
 and decision latency. Model mismatch and confidence calibration remain risks.
 
 \section{Experimental Design}
-\textbf{Implementation.} We will start from the public
+\textbf{Implementation.} We build on the public, BSD-3-licensed
 \href{https://github.com/empriselab/modular-query}{\texttt{modular-query}}
-simulator and inspect its \texttt{feature/noisy-experts} branch~\cite{modular}.
-The inspected code exposes module outputs/confidences, expert-query costs,
+simulator~\cite{modular}, pinned to commit \texttt{f787f44} of its
+\texttt{feature/noisy-experts} branch, the only branch that simulates noisy experts.
+The code exposes module outputs/confidences, expert-query costs,
 query strategies, and pre/post-query information. We must add the audit pool,
 hidden time-varying expert process, belief updates, and rollout controller.
 The Python 3.11+ code uses NumPy, NetworkX, pandas, plotting tools, and
-AMPL/Pyomo-related dependencies. The initial comparison will avoid making
-MIP reproduction a prerequisite. Repository inspection and basic interface
-tests do not establish reproduction of the paper's experiments.
+AMPL/Pyomo-related dependencies. With the unmodified code, we reproduced
+Fig.~11 of App.~F.6 (10-module graphs, 100 trials): query cost, failed
+attempts, task cost, and timesteps match the published plot for every method
+and confidence level; computation time is hardware-dependent. In this code,
+one parameter sets both the expert's accuracy and the confidence policies
+assign to its answers, so F.6 never tests a misspecified fixed value, and all
+trials reuse one expert-noise sequence. We will separate the two and redraw the
+noise per trial. MIP, which needs an external solver and is disabled in F.6,
+is not a prerequisite.
 
 \textbf{Scenarios.} Begin with 5- and 10-module AND/OR graphs, then mixed
 graphs if feasible. Test stationary high and moderate/low reliability,
