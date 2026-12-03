@@ -150,19 +150,32 @@ confidence 1.0 has the lowest cost in every setting. When the true accuracy lies
 below the three-query band, the correct value is significantly worse than 1.0,
 by 4.7 to 14.0 per task (q = 0.08: accuracy up to 0.9; q = 0.32: up to 0.6).
 
-The reason is the interaction found in prediction 1. With a correct, lower
-confidence, GraphQuery proposes re-querying the module it just asked about.
-Workload-Aware computes a gain of 0 for that query, refuses it and stops
-querying, so the other failing modules are never asked about. A B0 that knows
-the true accuracy therefore does worse than one that overstates it.
+**Query-Until-Confident.** Below a threshold of assumed confidence, this
+algorithm never executes. It keeps querying, asking again about modules it has
+already asked about, until the 20-step limit. With module confidences 1.0/0.1
+the threshold is assumed confidence 0.9 or lower at q = 0.08, 0.8 or lower at
+q = 0.16, and 0.7 or lower at q = 0.32 and 0.64. With module confidences 0.8/0.3,
+every value below 1.0 loops. Each such task fails and costs 20q, whatever the
+true accuracy. With the correct value, Query-Until-Confident never executes in
+43 of the 48 conditions with accuracy below 1. Its mean success there is 0.22,
+against 0.69 for the best fixed value.
 
-**Query-Until-Confident.** Here the correct value behaves like a good default.
-For q <= 0.32, no other fixed value is significantly cheaper, apart from one
-cell (accuracy 0.7, assumed 0.8, q = 0.32, module confidences 1.0/0.1:
--0.82 [-1.64, -0.02]). Errors cost in both directions: up to 3.7 per task when
-too high and up to 5.4 when too low. At q = 0.64, too low a value costs up to
-10.9, and assuming 0.9 or 1.0 is cheaper than the correct value at low accuracy
-(by up to 4.8 and 5.7 per task for the two module settings).
+*Correction.* An earlier version of this section concluded that the correct
+value is a good default for Query-Until-Confident, because no other fixed value
+was much cheaper. That was wrong. It compared cost only, and the repository's
+accounting charges nothing for an unfinished task beyond its queries, so never
+executing looks cheap. Example (q = 0.32, accuracy 0.6): the correct value costs
+6.40 per task with success 0; assuming 0.9 costs 6.37 with success 0.61.
+
+**Common cause.** Both algorithms fail for the same reason. When an answer is
+not certain, GraphQuery proposes asking about an answered module again. In the
+code an answer's confidence is always the assumed value, so asking again never
+raises it. Workload-Aware computes a gain of 0 for that query, refuses it and
+stops querying altogether, so the other failing modules are never asked about.
+Query-Until-Confident accepts it and repeats it until the step limit. Only an
+assumed confidence close to 1 avoids both. In this simulator a policy cannot
+make productive use of a confidence below about 0.8-0.9, so knowing the true
+accuracy only moves B0 between failure modes.
 
 **How large a mismatch matters.** Averaged over all conditions, a mismatch of
 0.1 changes the decisions in 20% of tasks (Workload-Aware) and 32%
@@ -170,56 +183,70 @@ too high and up to 5.4 when too low. At q = 0.64, too low a value costs up to
 
 ### Part C: accuracy changes mid-stream
 
-![Streams](streams.png)
+![Streams, Workload-Aware](streams_workload_aware.png)
 
 Before the change both policies are the same B0. After it (tasks 31-60, 100
 streams), the cost per task of keeping the old confidence minus that of
 switching is -6.89 [-7.18, -6.63] for degradation and +13.81 [13.51, 14.10] for
 improvement. Under Workload-Aware, tracking the true accuracy pays off only when
 the accuracy rises. When it falls, the old, now too high value is the better one
-to keep.
+to keep. Query-Until-Confident: see the addendum.
 
 ## Pilot output
 
 **When does a fixed confidence change B0's decisions?** Only when the assumed
-value crosses a decision threshold of the querying algorithm. With
-Workload-Aware and GraphQuery the thresholds are q + (failing module's
-confidence) and 1 - q. Between them, a mismatch of any size changes nothing.
-Across them, it changes every decision. Query-Until-Confident has more and
-softer thresholds. With either algorithm, a mismatch of 0.1 changes the decisions
-in only 20-32% of tasks.
+value crosses a threshold of the querying algorithm. For Workload-Aware the
+thresholds are q + (failing module's confidence) and 1 - q. For
+Query-Until-Confident it is the value below which the algorithm never executes.
+Between thresholds a mismatch of any size changes nothing. Across them,
+Workload-Aware changes every decision and Query-Until-Confident most of them. A
+mismatch of 0.1 changes the decisions in 20-32% of tasks.
 
-**Which direction hurts depends on the querying algorithm.** With
-Query-Until-Confident and query costs up to 0.32, the correct value is about as
-good as any fixed value, and a misspecified one costs up to about 5 per task.
-With Workload-Aware, too low a value is costly and too high a value is free or
-helpful. There the correct value can be the worst choice: 4.7 to 14.0 per task
-worse than assuming 1.0.
+**Neither original algorithm can use a confidence below about 0.8-0.9.** Asking
+again never raises a module's confidence in this code. So with a lower value,
+Workload-Aware stops querying after one answer, and Query-Until-Confident
+queries until the step limit without executing. The correct value is often the
+worst fixed choice: Workload-Aware pays 4.7 to 14.0 more per task than with 1.0,
+and Query-Until-Confident never executes in 43 of 48 conditions. A learned
+reliability (B1, B2) used in place of the fixed confidence would inherit this.
 
 **For the main experiment (proposals for the team, not decided here):**
 
-1. **Comparison with B0.** The correct value is not B0's best fixed value under
-   Workload-Aware. H1 needs a stated comparison point: B0 with the correct value,
-   B0 with the best fixed value, or both. Otherwise a belief-aware method that
-   learns the true accuracy could lose to B0 with an optimistic value.
-2. **Querying algorithm.** Workload-Aware with GraphQuery turns belief
-   updates into threshold jumps and penalises a correct, lower confidence.
-   Either run H1 mainly with Query-Until-Confident, or change how Workload-Aware
-   handles a re-query proposal (for example, skip it and consider the next
-   module). This is a decision for step 02.
-3. **Small-difference conditions to keep.** Mismatches that stay inside a band,
-   such as q = 0.32 with accuracy and assumed confidence both in 0.7-1.0; and
-   mismatches of 0.1, which change the decisions in only 20-32% of tasks. In
-   addition, Query-Until-Confident with module confidences 0.8/0.3, where
-   decisions change in 13-49 of 49 mismatched cells but 7-36 of those differ by
-   less than 1 per task. A method that only wins where B0 fails badly would not
-   show that it helps in these conditions.
-4. **Simulator rules for step 02.** Redraw expert noise per task, since shared
-   noise hid the effect in F.6. Decide whether wrong answers may cancel each
-   other.
-5. **Streams.** Include both directions of change. Under Workload-Aware they
-   point opposite ways: after a fall in accuracy, the reference policy that
-   switches to the true value does worse than keeping the old one.
+1. **How a reliability below 1 enters decisions (blocking for H1).** As long as
+   repeated answers do not raise confidence, H1 cannot be tested by plugging a
+   learned reliability into either original algorithm. Step 02 has to choose a
+   mechanism. Candidates:
+   - combine repeated answers about a module into its confidence, so asking
+     again can raise it;
+   - stop proposing a module that has already been answered in the current task;
+   - use the rollout planner (B3) as the decision rule, with the plug-in
+     baselines as its reference.
+
+   B0 uses the same mechanism with its fixed value, and is also reported under
+   the source protocol. Each candidate needs a short pilot like this one: under
+   the chosen mechanism, the correct value should be close to the best fixed
+   value.
+2. **Cost of an unfinished task.** The repository charges only the queries for a
+   task that hits the step limit. The proposal's objective already has a
+   timeout penalty; step 02 should set it, and every table should report
+   success next to cost.
+3. **Comparison with B0.** Report B0 at preset values that are too high and too
+   low, since often only one direction hurts. Report the best fixed value per
+   condition, chosen on separate seeds, as an information-privileged reference.
+4. **Small-difference conditions to keep.** Under the current algorithms:
+   mismatches that stay between two thresholds (for example Workload-Aware,
+   q = 0.32, accuracy and assumed confidence both in 0.7-1.0), and mismatches of
+   0.1, which change the decisions in only 20-32% of tasks. Rederive them once
+   step 02 fixes the mechanism. A method that only wins where B0 fails badly
+   would not show that it helps here.
+5. **Other simulator rules for step 02.** Redraw expert noise per task, since
+   shared noise hid the effect in F.6. Decide whether wrong answers may cancel
+   each other. In Boolean modules an accuracy below 0.5 makes the opposite of an
+   answer more informative than the answer itself, so a low-reliability setting
+   of about 0.6 is easier to defend than 0.4.
+6. **Streams.** Include both directions of change. With both original
+   algorithms, switching to the true value after a fall in accuracy does not
+   lower the cost (see the addendum); tracking pays off only after a rise.
 
 ## Addendum: streams with Query-Until-Confident
 
@@ -258,3 +285,33 @@ it, and the stopping condition (task-cost proxy below 0.5) is never met.
 The repository's accounting charges nothing for an unfinished task beyond the
 queries. So 20 queries without an execution cost about as much as assuming 0.9
 and succeeding in 61% of tasks.
+
+### Results
+
+Workload-Aware reproduced the phase table above exactly (same tasks and seeds).
+
+| Phase | Policy | Predicted success / cost | Observed success / cost |
+|---|---|---|---|
+| Degradation, before | both | 0.93 / 2.45 ± 0.60 | 0.92 / 2.55 |
+| Degradation, after | keeps 0.9 | 0.61 / 6.37 ± 0.87 | 0.66 / 5.94 |
+| Degradation, after | switches to 0.6 | 0.00 / 6.40 | 0.00 / 6.40 |
+| Improvement, before | both | 0.00 / 6.40 | 0.00 / 6.40 |
+| Improvement, after | keeps 0.6 | 0.00 / 6.40 | 0.00 / 6.40 |
+| Improvement, after | switches to 0.9 | 0.93 / 2.45 ± 0.60 | 0.92 / 2.48 |
+
+Keeping minus switching after the change: -0.46 [-0.61, -0.31] for degradation
+(predicted -0.03 ± 0.87) and +3.92 [3.81, 4.04] for improvement (predicted
++3.95 ± 0.60). All predictions hold. Every task with assumed confidence 0.6
+queried 20 times without executing. The repeated questions were not always
+about the same module: some tasks cycled through the modules already asked.
+
+![Streams, Query-Until-Confident](streams_until_confident.png)
+
+After a fall in accuracy, switching to the true value makes
+Query-Until-Confident stop executing. Its success drops from 0.66 to 0 at about
+the same cost, because the step limit is cheap under the repository's accounting.
+After a rise, switching restores success 0.92 and saves 3.9 per task. So
+Query-Until-Confident does not escape the problem found for Workload-Aware. It
+fails the same way, by querying until the step limit instead of stopping. This
+moved the recommendation from "use Query-Until-Confident as the main algorithm"
+to item 1 of the pilot output.

@@ -642,6 +642,11 @@ def _plot_rule_streams(rule: str, per_task: pd.DataFrame, output_dir: Path) -> N
         len(panels), len(STREAM_SCENARIOS), figsize=(12, 8), sharex=True
     )
     for c, (scenario, (before, after)) in enumerate(STREAM_SCENARIOS.items()):
+        scenario_rows = per_task[per_task["scenario"] == scenario]
+        final = scenario_rows[scenario_rows["task"] == scenario_rows["task"].max()]
+        ends = dict(zip(final["policy"], final["mean_cumulative_cost"]))
+        # Spread the end labels when the two curves end close together.
+        close = abs(ends["fixed"] - ends["switched"]) < 0.06 * max(ends.values())
         for r, (column, ylabel) in enumerate(panels):
             ax = axes[r, c]
             for policy in STREAM_POLICIES:
@@ -659,10 +664,12 @@ def _plot_rule_streams(rule: str, per_task: pd.DataFrame, output_dir: Path) -> N
                         alpha=0.15,
                         linewidth=0,
                     )
+                    is_higher = ends[policy] >= max(ends.values())
+                    shift = (5 if is_higher else -5) if close else 0
                     ax.annotate(
                         "keeps" if policy == "fixed" else "switched",
                         (x[-1], rows[column].iloc[-1]),
-                        xytext=(6, 0),
+                        xytext=(6, shift),
                         textcoords="offset points",
                         va="center",
                         color=INK_2,
