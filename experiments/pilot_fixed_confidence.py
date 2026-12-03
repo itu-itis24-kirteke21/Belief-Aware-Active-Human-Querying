@@ -74,7 +74,8 @@ STREAM_SCENARIOS = {"degradation": (0.9, 0.6), "improvement": (0.6, 0.9)}
 STREAM_POLICIES = ("fixed", "switched")
 STREAM_LENGTH = 60
 CHANGE_AT = 30  # index of the first task with the new accuracy
-STREAM_RULE = "balanced-2"
+STREAM_RULES = ("balanced-2", "conservative")
+STREAM_FILE_NAMES = {"balanced-2": "workload_aware", "conservative": "until_confident"}
 STREAM_QUERY_COST = 0.32
 STREAM_MODULE_CONFIDENCES = (1.0, 0.1)
 STREAMS = 100
@@ -188,9 +189,13 @@ def grid_job(
     return rows
 
 
-def stream_job(args: tuple[str, str, int]) -> list[dict[str, Any]]:
-    """Part C: one stream of tasks for one scenario and policy."""
-    scenario, policy, stream = args
+def stream_job(args: tuple[str, str, str, int]) -> list[dict[str, Any]]:
+    """Part C: one stream of tasks for one rule, scenario and policy.
+
+    Graphs and expert noise depend only on (stream, task), so the rules and
+    policies are compared on the same tasks.
+    """
+    rule, scenario, policy, stream = args
     before, after = STREAM_SCENARIOS[scenario]
     rows = []
     for task in range(STREAM_LENGTH):
@@ -208,7 +213,7 @@ def stream_job(args: tuple[str, str, int]) -> list[dict[str, Any]]:
         graph.expert_true_accuracy = accuracy
         outcome = run_task(
             graph,
-            STREAM_RULE,
+            rule,
             _graph_query(),
             HORIZON,
             np.random.default_rng([SEED, 1, stream, task, 1]),
@@ -216,6 +221,7 @@ def stream_job(args: tuple[str, str, int]) -> list[dict[str, Any]]:
         rows.append(
             _row(
                 outcome,
+                rule=VARIANT_NAMES[rule],
                 scenario=scenario,
                 policy=policy,
                 stream=stream,
@@ -241,8 +247,8 @@ def _run_parallel(
     return pd.DataFrame(rows)
 
 
-def run_all(results_dir: Path, quick: bool) -> None:
-    """Run parts A-C and save one row per task."""
+def run_all(results_dir: Path, quick: bool, parts: str = "ABC") -> None:
+    """Run the selected parts (A-C) and save one row per task."""
     results_dir.mkdir(parents=True, exist_ok=True)
     f6_trials = 5 if quick else F6_TRIALS
     grid_tasks = 5 if quick else GRID_TASKS
@@ -254,9 +260,10 @@ def run_all(results_dir: Path, quick: bool) -> None:
         for confidence in F6_CONFIDENCES
         for noise in ("shared", "redrawn")
     ]
-    _run_parallel("A (F.6 noise)", f6_job, f6_args).to_csv(
-        results_dir / "f6_noise_tasks.csv", index=False
-    )
+    if "A" in parts:
+        _run_parallel("A (F.6 noise)", f6_job, f6_args).to_csv(
+            results_dir / "f6_noise_tasks.csv", index=False
+        )
 
     grid_args = [
         (rule, query_cost, module_confidences, accuracy, grid_tasks)
@@ -265,19 +272,22 @@ def run_all(results_dir: Path, quick: bool) -> None:
         for module_confidences in MODULE_CONFIDENCES
         for accuracy in TRUE_ACCURACIES
     ]
-    _run_parallel("B (grid)", grid_job, grid_args).to_csv(
-        results_dir / "grid_tasks.csv", index=False
-    )
+    if "B" in parts:
+        _run_parallel("B (grid)", grid_job, grid_args).to_csv(
+            results_dir / "grid_tasks.csv", index=False
+        )
 
     stream_args = [
-        (scenario, policy, stream)
+        (rule, scenario, policy, stream)
+        for rule in STREAM_RULES
         for scenario in STREAM_SCENARIOS
         for policy in STREAM_POLICIES
         for stream in range(streams)
     ]
-    _run_parallel("C (streams)", stream_job, stream_args).to_csv(
-        results_dir / "stream_tasks.csv", index=False
-    )
+    if "C" in parts:
+        _run_parallel("C (streams)", stream_job, stream_args).to_csv(
+            results_dir / "stream_tasks.csv", index=False
+        )
 
 
 # --- Summaries ---
@@ -340,7 +350,25 @@ def summarize_grid(tasks: pd.DataFrame) -> pd.DataFrame:
 
 
 def summarize_streams(tasks: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Per task index, and per phase (before/after the change)."""
+    """Per task index, and per phase (before/after the change), per rule."""
+    per_task, per_phase = [], []
+    for rule, block in tasks.groupby("rule", sort=False):
+        # A fresh generator per rule keeps each rule's intervals independent
+        # of which other rules were run.
+        rule_task, rule_phase = _summarize_rule_streams(block.drop(columns="rule"))
+        per_task.append(rule_task.assign(rule=rule))
+        per_phase.append(rule_phase.assign(rule=rule))
+    first = ["rule"]
+    task_table, phase_table = pd.concat(per_task), pd.concat(per_phase)
+    return (
+        task_table[first + [c for c in task_table.columns if c != "rule"]],
+        phase_table[first + [c for c in phase_table.columns if c != "rule"]],
+    )
+
+
+def _summarize_rule_streams(
+    tasks: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(SEED)
     tasks = tasks.sort_values(["scenario", "policy", "stream", "task"])
     tasks["cumulative_cost"] = tasks.groupby(["scenario", "policy", "stream"])[
@@ -592,6 +620,14 @@ def plot_f6_setting(summary: pd.DataFrame, output_dir: Path) -> None:
 
 
 def plot_streams(per_task: pd.DataFrame, output_dir: Path) -> None:
+    """One figure per querying rule."""
+    for rule in STREAM_RULES:
+        rows = per_task[per_task["rule"] == VARIANT_NAMES[rule]]
+        if not rows.empty:
+            _plot_rule_streams(rule, rows, output_dir)
+
+
+def _plot_rule_streams(rule: str, per_task: pd.DataFrame, output_dir: Path) -> None:
     """Success, queries and cumulative cost along the streams."""
     panels = [
         ("success_rate", "Success rate"),
@@ -645,7 +681,8 @@ def plot_streams(per_task: pd.DataFrame, output_dir: Path) -> None:
                 ax.set_ylabel(ylabel)
     n_streams = int(per_task["n_streams"].iloc[0])
     fig.suptitle(
-        "GraphQuery + Workload-Aware, query cost 0.32, module confidences 1.0/0.1; "
+        f"GraphQuery + {RULE_SHORT_NAMES[rule]}, query cost {STREAM_QUERY_COST}, "
+        f"module confidences {_conf_label(STREAM_MODULE_CONFIDENCES)}; "
         f"mean of {n_streams} streams, 95% bootstrap band on cumulative cost",
         color=INK,
     )
@@ -659,7 +696,7 @@ def plot_streams(per_task: pd.DataFrame, output_dir: Path) -> None:
         ncol=len(STREAM_POLICIES),
         fontsize=9,
     )
-    _save(fig, output_dir / "streams")
+    _save(fig, output_dir / f"streams_{STREAM_FILE_NAMES[rule]}")
 
 
 def summarize_and_plot(results_dir: Path, output_dir: Path) -> None:
@@ -688,11 +725,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-run", action="store_true", help="Reuse saved runs.")
     parser.add_argument("--quick", action="store_true", help="Few tasks; smoke test.")
+    parser.add_argument(
+        "--parts", default="ABC", help="Parts to run, e.g. C (default: ABC)."
+    )
     args = parser.parse_args()
     results_dir = RESULTS_DIR / "quick" if args.quick else RESULTS_DIR
     output_dir = results_dir / "figures" if args.quick else OUTPUT_DIR
     if not args.skip_run:
-        run_all(results_dir, args.quick)
+        run_all(results_dir, args.quick, args.parts.upper())
     summarize_and_plot(results_dir, output_dir)
 
 

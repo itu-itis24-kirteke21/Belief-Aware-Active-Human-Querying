@@ -220,3 +220,41 @@ worse than assuming 1.0.
 5. **Streams.** Include both directions of change. Under Workload-Aware they
    point opposite ways: after a fall in accuracy, the reference policy that
    switches to the true value does worse than keeping the old one.
+
+## Addendum: streams with Query-Until-Confident
+
+Added after the results above, because Query-Until-Confident was considered as
+the main querying algorithm. Part C is rerun on the same 100 streams (same
+graphs and expert noise) with both algorithms
+(`python -m experiments.pilot_fixed_confidence --parts C`). Workload-Aware must
+reproduce the numbers above exactly.
+
+### Predictions (recorded before the run)
+
+Within a phase the confidence and the accuracy are fixed and the tasks are
+independent, so each phase should match one grid cell (q = 0.32, module
+confidences 1.0/0.1; the grid has 100 other tasks per cell, shown with 95%
+intervals). For Workload-Aware, the grid cells predicted all six phase costs and
+both differences within these intervals.
+
+| Phase | Policy | Grid cell (accuracy, assumed) | Success | Cost per task |
+|---|---|---|---|---|
+| Degradation, before | both | 0.9, 0.9 | 0.93 | 2.45 ± 0.60 |
+| Degradation, after | keeps 0.9 | 0.6, 0.9 | 0.61 | 6.37 ± 0.87 |
+| Degradation, after | switches to 0.6 | 0.6, 0.6 | 0.00 | 6.40 |
+| Improvement, before | both | 0.6, 0.6 | 0.00 | 6.40 |
+| Improvement, after | keeps 0.6 | 0.9, 0.6 | 0.00 | 6.40 |
+| Improvement, after | switches to 0.9 | 0.9, 0.9 | 0.93 | 2.45 ± 0.60 |
+
+Keeping minus switching after the change: about 0 (-0.03 ± 0.87) for
+degradation and +3.95 ± 0.60 for improvement.
+
+With assumed confidence 0.6, every task costs exactly 6.40 because
+Query-Until-Confident asks about the same module 20 times and never executes
+(found in the grid while deriving these predictions). GraphQuery proposes
+asking again about a module that has already been answered. The answer's
+confidence is set to the assumed value again, so repeated answers never raise
+it, and the stopping condition (task-cost proxy below 0.5) is never met.
+The repository's accounting charges nothing for an unfinished task beyond the
+queries. So 20 queries without an execution cost about as much as assuming 0.9
+and succeeding in 61% of tasks.
