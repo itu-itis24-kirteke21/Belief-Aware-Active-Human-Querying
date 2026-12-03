@@ -111,7 +111,7 @@ old entries. Add a decision to this log when it is made.
 ## D11. Low-reliability setting around 0.6, not 0.4 (2026-12-03)
 
 - **Decision:** Test low reliability at about 0.6.
-- **Status:** proposed.
+- **Status:** proposed at the time; adopted in D13.
 - **Why:** In Boolean modules, an accuracy below 0.5 makes the opposite of an
   answer more informative than the answer itself.
 
@@ -130,8 +130,7 @@ Replaces D10.
     step cap of 40 for 10-module graphs.
   - Workload-Aware with skipping is a small-difference control: a learned
     reliability should neither help nor hurt it.
-- **Status:** agreed (pending team). Furkan asked to update the proposal from
-  the pilot results.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 - **Why:** In this setting at accuracy 0.7-1.0, the correct value is within 1.0
   of the best fixed value in all 16 conditions, and the worst fixed value costs
   at least 1.0 more in all 16. With Workload-Aware, a wrong value matters in
@@ -149,7 +148,7 @@ Replaces D10.
   - B0 at values above and below the truth, under both mechanisms, and the
     best fixed value as a privileged reference (D7);
   - the expected weak spot of plug-in learning (D14).
-- **Status:** agreed (pending team). Furkan.
+- **Status:** decided. Agreed with Furkan; the team confirmed on 2026-12-04.
 - **Evidence:** `proposal/Proposal.tex`, Experimental Design.
 
 ## D14. H2 under a cost-blind stopping rule (2026-12-04)
