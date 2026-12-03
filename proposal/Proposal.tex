@@ -170,27 +170,25 @@ query strategies, and pre/post-query information. We must add the audit pool,
 hidden time-varying expert process, belief updates, and rollout controller.
 The Python 3.11+ code uses NumPy, NetworkX, pandas, plotting tools, and
 AMPL/Pyomo-related dependencies. With the unmodified code, we reproduced
-Fig.~11 of App.~F.6 (10-module graphs, 100 trials); every non-timing value
-matches the published plot. In this code, one parameter sets both the expert's
+Fig.~11 of App.~F.6; every non-timing value matches the published plot. In this code, one parameter sets both the expert's
 accuracy and the confidence policies assign to its answers, so F.6 never tests
 a misspecified fixed value, and all trials reuse one expert-noise sequence. We
-separated the two and redraw the noise per task. Pilots then showed that asking
+separated the two and redraw the noise per task. Pilots showed that asking
 again never raises an answer's confidence, so values below about 0.8 are
 unusable: the workload-aware strategy (\texttt{balanced-2}) stops after one
 answer, and query-until-confident (\texttt{conservative}) re-asks until the
-step cap. We therefore combine repeated answers to the same inputs by majority
+step cap. We thus combine repeated answers to the same inputs by majority
 (confidence $1/(1+((1-c)/c)^m)$ at margin $m$) and let workload-aware querying
-skip unworthy queries. MIP, which needs an external solver and is disabled in
-F.6, is not a prerequisite.
+skip unworthy queries. MIP (external solver) is not a prerequisite.
 
 \textbf{Scenarios.} Begin with 5- and 10-module AND/OR graphs, then mixed
 graphs if feasible. Test stationary high (0.9--1.0), moderate (0.7--0.8), and
-low (about 0.6) reliability, abrupt degradation, gradual drift, and recovery.
+low (about 0.6) reliability, abrupt degradation, gradual drift, and recovery,
+with changes as large as 0.9 to 0.6.
 Change query and audit costs independently. Reliability schedules are hidden
 from policies. Cap per-task decisions (40 for 10 modules) and audits;
-pre-generate external randomness for paired comparisons. As in the source, a
-wrong answer flips the correct output for the current inputs, so two wrong
-answers can cancel.
+pre-generate external randomness for paired comparisons. As in the source, two
+wrong answers can cancel.
 
 \textbf{Baselines and fairness.} The main strategy is query-until-confident with
 combined answers; workload-aware querying, nearly insensitive to
@@ -218,8 +216,9 @@ Pilots locate a likely failure of plug-in learning: query-until-confident stops
 at estimated success 0.5 whatever the costs, so a lower, correct belief asks
 more. Near reliability 0.6 the correct value lost to an overconfident one, and
 after a drop, switching to the true value raised cost. We thus expect H1 mainly
-at 0.7--1.0, H2 to depend on the change direction, and H3's gains where
-plug-ins over-ask.
+at 0.7--1.0 and H3's gains where plug-ins over-ask. H2 is tested in two rules:
+windowed against stationary B3 (the drift-adaptation ablation), and B2 against
+B1, where we expect gains only after rises.
 
 \newpage
 \section{Expected Contributions and Limitations}

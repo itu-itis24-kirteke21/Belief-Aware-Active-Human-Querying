@@ -163,6 +163,33 @@ Replaces D10.
   - keep H2 as written and report the direction-dependent result;
   - test H2 with B3, whose rule prices queries;
   - narrow H2 to changes in one direction.
-- **Status:** open. The proposal keeps H1-H3 unchanged and records this as an
-  expectation.
+- **Status:** open at the time; decided in D15.
 - **Evidence:** `docs/pilot_answer_mechanisms/README.md`, both stream sections.
+
+## D15. Test H2 in two decision rules (2026-12-04)
+
+Replaces D14.
+
+- **Decision:**
+  - The wording of H2 stays unchanged.
+  - Main H2 test: B3 with its recency window against B3 with a stationary
+    belief. This is the drift-adaptation ablation already in the plan.
+  - Second H2 test: B2 against B1 under query-until-confident. Our advance
+    expectation is gains only after reliability rises; after drops, tracking
+    the change may raise cost.
+  - Scenarios include changes as large as 0.9 to 0.6. Between 0.7 and 0.9, the
+    pilot effects were below 0.5 per task.
+  - If B3 falls back to its reduced form, run the same comparison on that
+    form. If no cost-aware rule is available, H2 rests on B2 against B1, and
+    we report the direction-dependent result.
+- **Status:** decided. Furkan relayed the team's agreement on 2026-12-04.
+- **Why:**
+  - The negative plug-in result comes from the cost-blind stopping rule, not
+    from recency sensitivity. Testing only plug-ins would mix the two.
+  - For a rule that weighs costs, more accurate information should not hurt in
+    expectation; for a fixed-threshold rule it can.
+  - Narrowing H2 after seeing the pilot would look like choosing the
+    hypothesis from the data. Drops, such as a tiring human, are a central
+    case.
+- **Evidence:** `docs/pilot_answer_mechanisms/README.md`; `proposal/Proposal.tex`,
+  Analysis.
