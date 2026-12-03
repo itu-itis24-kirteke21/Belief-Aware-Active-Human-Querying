@@ -1,0 +1,318 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.05cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,tabularx}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Belief-Aware Active Human Querying for Modular Robot Failure Recovery},
+  pdfauthor={İbrahim Bancar, Furkan Kırteke, Alperen Sağlam}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2em}
+\setlist[itemize]{leftmargin=*,nosep,topsep=2pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\Query}{\mathrm{Q}}
+\newcommand{\Audit}{\mathrm{A}}
+\newcommand{\Execute}{\mathrm{E}}
+\title{\vspace{-1.3cm}\Large\bfseries Belief-Aware Active Human Querying\\
+for Modular Robot Failure Recovery}
+\author{İbrahim Bancar\qquad Furkan Kırteke\qquad Alperen Sağlam\\[3pt]
+\normalsize Istanbul Technical University\;--\;AI and Data Engineering\\
+\normalsize YZV406E Robotics, Fall 2026\;|\;Project Proposal}
+\date{\small November 2026}
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+\section{Introduction and Motivation}
+When a modular robot policy fails, a human correction can repair perception,
+planning, or skill selection. However, asking the wrong module wastes effort,
+and an unreliable correction can introduce another error. We propose a
+simulation study of assistance decisions when human reliability is initially
+unknown and may change. The robot will choose among autonomous execution,
+human querying, and costly verification of a previous answer. Our contribution
+is a tractable rule that values verification through its effect on future
+recovery decisions, while retaining module dependencies. Evaluation is simulation-only.
+
+
+\section{Primary Reference and Related Work}
+Our primary reference is Banerjee et al.'s HRI 2026 framework for modular
+failure recovery~\cite{modular}. It combines module confidence, dependency-aware
+module selection, and human workload to decide what and when to query.
+Its Boolean-module simulator varies graph structure, confidence, and query
+cost. Appendix F.6 studies imperfect human feedback using fixed
+expert-confidence values, rather than online estimates of human reliability.
+We study learning reliability, not adding previously absent human-error
+or workload modeling.
+
+Seo and Kia~\cite{seo} jointly estimate target state and human-source
+reliability in a Bayesian localization model. We transfer the principle of
+maintaining uncertainty about reliability, not their spatial observation
+model or complete estimator. Banerjee et al.'s LinUCB-QG~\cite{bandit} compares
+a worst-case performance gap derived from action-confidence intervals against
+predicted querying workload in robot-assisted feeding.
+Its action-selection problem differs from modular recovery, so its algorithm
+cannot be reused unchanged. Value-of-information theory~\cite{howard} motivates
+paying for information only when its expected decision benefit exceeds its cost.
+These established ideas are foundations, not novelty claims.
+Learning to defer with limited expert predictions~\cite{hemmer} also addresses
+scarce expert data; unlike that supervised expertise-prediction approach, we
+study sequential verification costs within a modular recovery graph.
+
+\section{Research Gap and Objectives}
+The unresolved question is: \emph{How should a modular policy execute, query,
+or verify previous feedback while learning unknown, potentially changing
+human reliability under explicit interaction costs?} The proposed extension
+couples a reliability belief to dependency-aware recovery and a new audit
+action. Merely substituting a posterior mean for expert confidence would not
+capture the future value of verification.
+
+We will test whether (H1) verified learning improves on a misspecified fixed
+estimate, (H2) recency sensitivity helps after reliability changes, and
+(H3) decision-aware auditing improves cost over equally informed plug-in
+baselines in some cost regimes. These are hypotheses, not results. We claim
+a specific adaptation, not the first use of Bayesian learning or active querying.
+
+\newpage
+\section{Proposed Method}
+\subsection*{Information model and actions}
+Let $G=(V,E)$ be a known dependency graph. Module $i$ outputs $\hat z_i$ with
+robot confidence $c_i$; queried upstream outputs trigger downstream
+recomputation. At decision step $t$, the observable state $s_t$ contains these
+outputs, confidences, costs, graph, task status, and a pool $\mathcal U_t$ of
+unaudited human-response records. A record stores the module, its immutable
+input snapshot, answer, and acquisition time. One simulated human has hidden
+correctness probability $\rho_t$. Shared reliability is the minimum scope;
+module-specific reliability is optional.
+
+The policy may choose $\Execute$ (execute the current policy output),
+$\Query_i$ (pay $q_{i,t}>0$ for a correction), or $\Audit_j$ (pay $v_j>0$ to
+verify record $j\in\mathcal U_t$). Audits become eligible only after the
+record's task has ended. They return $y_j=1$ if that answer was correct for
+its saved inputs and $0$ otherwise, once per record. They cannot repair a
+completed task. In a Boolean module, correctness may reveal its old correct
+value; all methods receive this same information. An ideal paid verifier is
+an explicit simulation assumption, not a verified repository feature.
+
+The environment alone knows true reliability, response correctness, hidden
+module outcomes, and change times. The policy observes human answers after
+queries, correctness labels only after audits, and task success after
+execution. A task outcome is \emph{not} treated as a correctness label for
+every module. We will separate policy observations from evaluator-only
+variables and test this interface for leakage. An empty eligible pool makes
+Audit unavailable. Every query and audit consumes cost and decision budget.
+
+\subsection*{Reliability belief and cost objective}
+For stationary reliability, use $b_t(\rho)=\operatorname{Beta}(\alpha_t,\beta_t)$.
+An audited response updates
+\begin{equation}
+\alpha_{t+1}=\alpha_t+y_j,\qquad
+\beta_{t+1}=\beta_t+1-y_j,\qquad
+\bar\rho_t=\frac{\alpha_t}{\alpha_t+\beta_t}.
+\end{equation}
+For drift, recompute these counts from audited responses acquired within a
+recent task window. Acquisition timestamps prevent old audits from being
+mistaken for current evidence. This windowed model is an approximation,
+not exact Bayesian inference for arbitrary nonstationarity. Initially, a
+fixed recent-first rule selects the record; the policy decides whether to
+audit, not which answer content to favor. Simulated correctness draws are
+exchangeable within each specified reliability regime.
+
+Across a finite stream of tasks with bounded recovery attempts, minimize
+the proposed objective
+\begin{equation}
+J(\pi)=\E_\pi\!\left[\sum_{t=1}^{T}
+\left(\lambda_f F_t+q_{i,t}\ind\{a_t=\Query_i\}
++v_j\ind\{a_t=\Audit_j\}\right)\right],
+\end{equation}
+where $F_t$ is a failed execution or a timeout penalty; a timeout replaces,
+rather than duplicates, a final failure penalty. Query and audit terms apply
+only to their selected index. The failure weight $\lambda_f$ and episode
+budgets are fixed before testing. This is our formulation, not the source
+paper's original objective. Reliability learning persists across tasks;
+task-specific corrections and caches do not.
+
+\newpage
+\subsection*{Bounded value-of-information approximation}
+We will use a small rollout planner, not an exact POMDP solver. For each
+available action, estimate its immediate cost and the cost of completing the
+current task plus one subsequent task under a fixed reference recovery policy:
+\begin{equation}
+\widehat Q(s,b,a)=c(s,b,a)+
+\E_{o\sim\hat p(\cdot\mid s,b,a)}
+\left[\widehat V^{\mathrm{ref}}_{H}(s',\tau(b,a,o))\right],\quad
+a^*=\arg\min_a\widehat Q(s,b,a).
+\end{equation}
+Here $H$ bounds the remaining rollout decisions and $\tau$ performs only
+permitted belief updates. Synthetic outcomes are sampled from the policy's
+model using robot confidences and the reliability belief, never hidden truth.
+Each rollout shares one sampled reliability across its hypothetical human
+responses; short-horizon stationarity is an approximation. The reference policy
+is recomputed after a hypothetical audit,
+so information can change later query decisions. An audit is worthwhile only
+if this expected reduction exceeds its verification cost. Information gain
+alone is not the objective. Query benefit is evaluated by propagating the
+candidate correction through $G$, rather than ranking modules by confidence
+alone. We will bound graph size and rollout samples, and report sensitivity
+and decision latency. Model mismatch and confidence calibration remain risks.
+
+\section{Experimental Design}
+\textbf{Implementation.} We will start from the public
+\href{https://github.com/empriselab/modular-query}{\texttt{modular-query}}
+simulator and inspect its \texttt{feature/noisy-experts} branch~\cite{modular}.
+The inspected code exposes module outputs/confidences, expert-query costs,
+query strategies, and pre/post-query information. We must add the audit pool,
+hidden time-varying expert process, belief updates, and rollout controller.
+The Python 3.11+ code uses NumPy, NetworkX, pandas, plotting tools, and
+AMPL/Pyomo-related dependencies. The initial comparison will avoid making
+MIP reproduction a prerequisite. Repository inspection and basic interface
+tests do not establish reproduction of the paper's experiments.
+
+\textbf{Scenarios.} Begin with 5- and 10-module AND/OR graphs, then mixed
+graphs if feasible. Test stationary high and moderate/low reliability,
+abrupt degradation, gradual drift, and recovery. Change query and audit costs
+independently. Reliability schedules are hidden from policies. Cap per-task
+decisions and audits; pre-generate external randomness for paired comparisons.
+
+\textbf{Baselines and fairness.} B0 is the original querying strategy with a
+fixed expert-confidence parameter $c_{\text{expert}}$ , evaluated under the source protocol first.
+B1 uses a stationary Bayesian posterior mean; B2 uses a windowed posterior
+mean; B3 is our rollout-based policy. An optional true-reliability oracle is
+an information-privileged benchmark only. For the main method comparison,
+also give B0--B2 the same audit action, price, cap, and a tuned fixed/budgeted
+audit schedule; B0 ignores labels by definition. Report budgets and realized
+information costs. Separately replay matched audit histories for B1--B3 to
+isolate the decision rule from extra feedback. No-audit B0 comparisons are
+explicit information-regime comparisons, not proof of algorithmic superiority.
+
+\textbf{Analysis.} Primary metric: cumulative failure+query+audit cost.
+Also report success, query/audit counts, querying workload, verification cost,
+reliability estimation error, post-change recovery time, and CPU latency.
+Hidden truth is used only for evaluation. Use disjoint development and test
+graph/seed/schedule sets; no tuning on test streams. Target 20 independent
+master seeds with paired runs and 95\% cluster-bootstrap intervals. Ablate
+learning, drift adaptation, VOI, graph-aware benefit, and auditing; prioritize
+VOI and adaptation. Report effect sizes and negative results, not just significance.
+
+\newpage
+\section{Expected Contributions and Limitations}
+The expected contribution is a tested, dependency-aware assistance policy
+that explicitly prices the information needed to learn human reliability.
+Its value must survive comparison with an adaptive posterior-mean baseline
+using comparable feedback and computation. We do not promise numerical gains,
+global novelty, regret bounds, or safety guarantees. Audits may not repay
+their cost under stationary reliability, cheap queries, expensive verification,
+short task streams, or when uncertainty does not change the best action.
+Unknown contextual bias, sparse audits, and model mismatch may prevent useful
+reliability learning. Simulation results cannot establish real human fatigue,
+physical manipulation performance, or deployment readiness.
+
+\textbf{Minimum result and fallback.} The minimum research result is a
+reproducible cost--success comparison against B0--B2, including VOI and drift
+ablations and uncertainty intervals. If full three-action planning is too
+costly, retain a fixed budgeted audit schedule and use an uncertainty-aware
+short rollout to select human queries. This still changes the decision rule
+beyond a posterior-mean substitution; it must be compared with B2 on the same
+audits. If neither rule has measurable decision value, report its failure
+conditions rather than claiming improvement.
+
+\section{Work Plan and Team Responsibilities}
+The work is CPU-oriented Python simulation. Graph sizes and rollout samples
+will be restricted before adding optional module-specific reliability or
+complex graph families. Early milestones protect the eight-week schedule.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.0cm}Y@{}}
+\toprule
+\textbf{Member} & \textbf{Primary responsibilities}\\
+\midrule
+İbrahim Bancar & Formulation, VOI policy, graph-aware decisions, integration,
+mathematical analysis, proposal/presentation coordination.\\
+Furkan Kırteke & Repository setup and reproduction, synthetic expert,
+Bayesian/windowed estimation, audit interface, unit tests.\\
+Alperen Sağlam & Baselines, experiment automation, metrics, sensitivity and
+ablation studies, statistical analysis, plots and interpretation.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+All members will share literature review, design discussions, debugging,
+proposal revisions, and the final presentation.
+In the schedule, I, F, and A denote İbrahim, Furkan, and Alperen.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}p{0.95cm}Yp{2.60cm}@{}}
+\toprule
+\textbf{Week} & \textbf{Milestone and tangible output} & \textbf{Lead/support}\\
+\midrule
+1 & Pin repository; run a small original/noisy-expert comparison; baseline logs
+and observation contract. & F/A\\
+2 & Validate Bayesian estimator and hidden reliability schedules; tests and
+stationary/drift diagnostic plots. & F/I\\
+3 & Add paid audits and B1--B2; feedback-leakage tests and cost accounting. & F/A\\
+4 & Implement bounded VOI; paired pilot and runtime report; freeze scope or
+activate fallback. & I/all\\
+5 & Freeze evaluation settings; run core cost/reliability scenarios; raw logs
+and primary comparisons. & A/all\\
+6 & Run VOI/adaptation ablations and held-out graph tests; uncertainty plots. & A/I\\
+7 & Analyze failures and sensitivity; clean reproducibility scripts and draft report. & All\\
+8 & Finalize report, contribution records, and presentation; rehearse before
+December 30, 2026. & All\\
+\bottomrule
+\end{tabularx}
+\end{center}
+After the week-4 pilot, proceed only if costs are correctly charged, policies
+cannot access hidden truth, and the proposed rule yields distinct, interpretable
+decisions within the runtime budget. Reproduction failures trigger a documented
+non-MIP baseline subset, not an unsupported claim of full reproduction.
+
+\clearpage
+\begin{thebibliography}{9}
+\small
+\bibitem{modular}
+R. Banerjee, K. Palempalli, B. Yang, J. Fang, A. Abdullah, T. Silver,
+S. Dean, and T. Bhattacharjee,
+``A Human-in-the-Loop Confidence-Aware Failure Recovery Framework for Modular
+Robot Policies,'' in \emph{Proc. 21st ACM/IEEE International Conference on
+Human-Robot Interaction (HRI)}, 2026, pp. 346--355.
+\href{https://doi.org/10.1145/3757279.3788668}{doi:10.1145/3757279.3788668}.
+Paper and appendix: \url{https://arxiv.org/abs/2602.10289}.
+Project: \url{https://emprise.cs.cornell.edu/modularhil/}.
+Code: \url{https://github.com/empriselab/modular-query}.
+
+\bibitem{seo}
+M.-W. Seo and S. S. Kia,
+``Bayesian online learning for human-assisted target localization,''
+\emph{Automatica}, vol. 177, article 112288, 2025.
+\href{https://doi.org/10.1016/j.automatica.2025.112288}{doi:10.1016/j.automatica.2025.112288}.
+Accessible manuscript: \url{https://arxiv.org/abs/2308.11839}.
+
+\bibitem{bandit}
+R. Banerjee, R. K. Jenamani, S. Vasudev, A. Nanavati, K. Dimitropoulou,
+S. Dean, and T. Bhattacharjee,
+``To Ask or not to Ask: Human-in-the-loop Contextual Bandits with Applications
+in Robot-Assisted Feeding,'' in \emph{Proc. IEEE International Conference on
+Robotics and Automation (ICRA)}, 2025, pp. 1378--1384.
+\href{https://doi.org/10.1109/ICRA55743.2025.11127795}{doi:10.1109/ICRA55743.2025.11127795}.
+Accessible manuscript: \url{https://arxiv.org/abs/2405.06908}.
+
+\bibitem{howard}
+R. A. Howard, ``Information Value Theory,''
+\emph{IEEE Transactions on Systems Science and Cybernetics},
+vol. 2, no. 1, pp. 22--26, 1966.
+\href{https://doi.org/10.1109/TSSC.1966.300074}{doi:10.1109/TSSC.1966.300074}.
+
+\bibitem{hemmer}
+P. Hemmer, L. Thede, M. Vössing, J. Jakubik, and N. Kühl,
+``Learning to Defer with Limited Expert Predictions,''
+\emph{Proceedings of the AAAI Conference on Artificial Intelligence},
+vol. 37, no. 5, pp. 6002--6011, 2023.
+\href{https://doi.org/10.1609/aaai.v37i5.25742}{doi:10.1609/aaai.v37i5.25742}.
+\end{thebibliography}
+\end{document}
