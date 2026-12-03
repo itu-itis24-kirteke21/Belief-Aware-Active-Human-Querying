@@ -536,6 +536,16 @@ def plot_f6_setting(summary: pd.DataFrame, output_dir: Path) -> None:
     ]
     x = np.arange(len(ASSUMED_CONFIDENCES))
     fig, axes = plt.subplots(1, len(panels), figsize=(13, 3.8))
+    # Cost at assumed confidence 1.0, where the cost labels go.
+    first_costs = {
+        accuracy: float(
+            part[
+                np.isclose(part["true_accuracy"], accuracy)
+                & np.isclose(part["assumed_confidence"], ASSUMED_CONFIDENCES[0])
+            ]["mean_total_cost"].iloc[0]
+        )
+        for accuracy in ACCURACY_LINES
+    }
     for ax, (column, ylabel) in zip(axes, panels):
         for accuracy, colour in ACCURACY_LINES.items():
             rows = part[np.isclose(part["true_accuracy"], accuracy)]
@@ -554,13 +564,15 @@ def plot_f6_setting(summary: pd.DataFrame, output_dir: Path) -> None:
                 linestyle="none",
             )
             if column == "mean_total_cost":
-                # Costs are well apart at assumed confidence 1.0; label there.
+                # Label at assumed confidence 1.0, below the line when
+                # another line runs just above it.
+                crowded = any(0 < other - y[0] < 2.0 for other in first_costs.values())
                 ax.annotate(
                     f"accuracy {accuracy}",
                     (x[0], y[0]),
-                    xytext=(10, 6),
+                    xytext=(10, -6 if crowded else 6),
                     textcoords="offset points",
-                    va="bottom",
+                    va="top" if crowded else "bottom",
                     color=INK_2,
                     fontsize=8,
                 )

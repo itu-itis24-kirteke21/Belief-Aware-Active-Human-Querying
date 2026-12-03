@@ -1,0 +1,5 @@
+scenario,phase,fixed_success_rate,switched_success_rate,fixed_cost_per_task,switched_cost_per_task,fixed_minus_switched,diff_ci_low,diff_ci_high,n_streams
+degradation,after,0.3330,0.0067,12.2990,19.1933,-6.8943,-7.1747,-6.6343,100
+degradation,before,0.7180,0.7180,5.7540,5.7540,0.0000,0.0000,0.0000,100
+improvement,after,0.0097,0.7433,19.1363,5.3233,13.8130,13.5097,14.1027,100
+improvement,before,0.0060,0.0060,19.2060,19.2060,0.0000,0.0000,0.0000,100

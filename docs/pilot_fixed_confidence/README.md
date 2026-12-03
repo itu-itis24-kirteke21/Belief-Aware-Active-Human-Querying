@@ -85,4 +85,138 @@ to check the script). They concern Workload-Aware with module confidences
 
 ## Results
 
-Pending the full run.
+Full run on 2026-12-03: 4,000 + 89,600 + 24,000 tasks, about 9 minutes on 8
+cores. Tables: `f6_noise_check.csv`, `grid_summary.csv`, `stream_by_phase.csv`,
+`stream_by_task.csv`. Per-task rows are in
+`experiments/results/pilot_fixed_confidence/` (not tracked; rerun the script).
+
+### Predictions checked
+
+| # | Prediction | Result |
+|---|---|---|
+| 1 | Three bands with edges q + 0.1 and 1 - q | Confirmed for all four query costs: 0, 1 or 3 queries per task, exactly at the predicted edges. |
+| 2 | Decisions depend on the band only | Confirmed: in all 224 cells the share of tasks with changed decisions is exactly 0 or 1. |
+| 3 | Success about accuracy^3 in the three-query band, near 0 elsewhere | Partly. 0.74 / 0.52 / 0.32 at accuracy 0.9 / 0.8 / 0.7 (predicted 0.73 / 0.51 / 0.34), but 0.21 at 0.4 (predicted 0.06). One-query band 0.02, no-query band 0. See "Wrong answers can cancel" below. |
+| 4 | Optimism cheap, pessimism expensive; optimism can beat the correct value | Confirmed. q = 0.32, accuracy 0.6: correct B0 costs 18.94, assumed 1.0 costs 13.37 (predicted 19.3 and 14.3); difference -5.57 [-6.97, -4.17]. |
+| 5 | Streams: switching hurts after degradation, helps after improvement | Confirmed in direction. Degradation, after the change: keeping 0.9 succeeds in 0.33 of tasks at 12.30 per task, switching in 0.007 at 19.19 (predicted 0.22 / 14.3 and 0 / 19.3). Improvement: keeping 0.6 gives 0.010 / 19.14, switching 0.74 / 5.32 (predicted 0 / 19.3 and 0.73 / 5.6). |
+| 6 | F.6 at 0.8 with redrawn noise: Workload-Aware success about 0.51 | Direction confirmed, value higher: 0.66 instead of 1.0. |
+
+### Wrong answers can cancel
+
+The expert answers about a module given the inputs the module currently
+receives, and a wrong answer is the flipped value. A wrong answer on a module
+downstream of another wrongly answered module can therefore restore the correct
+action. With every answer wrong (accuracy 0) and assumed confidence 1.0,
+Workload-Aware still succeeds in 24 of the same 100 tasks (q = 0.32). This sets
+the floor of about 0.21 in the three-query band. Whether the expert should
+answer about the module's local inputs or about the true state is a simulator
+rule for roadmap step 02. The rule matters for H1 because it makes a low
+expert accuracy cheaper than it would otherwise be.
+
+### Part A: shared noise hides the expert's accuracy in Fig. 11
+
+Success rate at expert confidence 0.8 (100 F.6 graphs, GraphQuery):
+
+| Querying algorithm | Shared noise (released code) | Redrawn per trial |
+|---|---|---|
+| Execute-First | 1.00 | 0.85 |
+| Query-Then-Execute | 1.00 | 0.85 |
+| Query-Until-Confident | 1.00 | 0.89 |
+| Query-Until-Confident-Workload-Aware | 1.00 | 0.66 |
+| Query-For-All | 0.00 | 0.00 |
+
+At 1.0, 0.6 and 0.4 nothing changes. The medians of query cost, failed attempts
+and timesteps are the same under both noise schemes. Of Fig. 11's panels, only
+task cost (1 - success rate) changes, and only at 0.8. With 100 trials the 95%
+interval on a success rate is about ±0.1; the grid's own 0.8/0.8 cell, on
+different graphs, gave 0.52.
+
+### Part B: where a fixed confidence changes decisions
+
+![Cost difference to the correct B0](regret_modules_1p0_0p1.png)
+
+`regret_*` shows the cost per task minus that of the correct B0 on the same
+tasks; `decision_change_*` shows the share of tasks with different decisions.
+Each figure has one row per querying algorithm and one column per query cost;
+`f6_setting_by_assumed_confidence.png` shows the F.6 setting in detail.
+
+**Workload-Aware.** With module confidences 1.0/0.1, decisions change only when
+the assumed confidence and the true accuracy fall in different bands (13, 22, 34
+and 27 of 49 mismatched cells for q = 0.08 / 0.16 / 0.32 / 0.64). When they do,
+the cost difference is large: no changed cell differs by less than 1 per task. Assuming too
+high a confidence never costs more than the correct value, in both module
+settings. Assuming too low a confidence costs up to 19 more per task. Assumed
+confidence 1.0 has the lowest cost in every setting. When the true accuracy lies
+below the three-query band, the correct value is significantly worse than 1.0,
+by 4.7 to 14.0 per task (q = 0.08: accuracy up to 0.9; q = 0.32: up to 0.6).
+
+The reason is the interaction found in prediction 1. With a correct, lower
+confidence, GraphQuery proposes re-querying the module it just asked about.
+Workload-Aware computes a gain of 0 for that query, refuses it and stops
+querying, so the other failing modules are never asked about. A B0 that knows
+the true accuracy therefore does worse than one that overstates it.
+
+**Query-Until-Confident.** Here the correct value behaves like a good default.
+For q <= 0.32, no other fixed value is significantly cheaper, apart from one
+cell (accuracy 0.7, assumed 0.8, q = 0.32, module confidences 1.0/0.1:
+-0.82 [-1.64, -0.02]). Errors cost in both directions: up to 3.7 per task when
+too high and up to 5.4 when too low. At q = 0.64, too low a value costs up to
+10.9, and assuming 0.9 or 1.0 is cheaper than the correct value at low accuracy
+(by up to 4.8 and 5.7 per task for the two module settings).
+
+**How large a mismatch matters.** Averaged over all conditions, a mismatch of
+0.1 changes the decisions in 20% of tasks (Workload-Aware) and 32%
+(Until-Confident); a mismatch of 0.4 in 63% and 71%; from 0.7 on, in every task.
+
+### Part C: accuracy changes mid-stream
+
+![Streams](streams.png)
+
+Before the change both policies are the same B0. After it (tasks 31-60, 100
+streams), the cost per task of keeping the old confidence minus that of
+switching is -6.89 [-7.18, -6.63] for degradation and +13.81 [13.51, 14.10] for
+improvement. Under Workload-Aware, tracking the true accuracy pays off only when
+the accuracy rises. When it falls, the old, now too high value is the better one
+to keep.
+
+## Pilot output
+
+**When does a fixed confidence change B0's decisions?** Only when the assumed
+value crosses a decision threshold of the querying algorithm. With
+Workload-Aware and GraphQuery the thresholds are q + (failing module's
+confidence) and 1 - q. Between them, a mismatch of any size changes nothing.
+Across them, it changes every decision. Query-Until-Confident has more and
+softer thresholds. With either algorithm, a mismatch of 0.1 changes the decisions
+in only 20-32% of tasks.
+
+**Which direction hurts depends on the querying algorithm.** With
+Query-Until-Confident and query costs up to 0.32, the correct value is about as
+good as any fixed value, and a misspecified one costs up to about 5 per task.
+With Workload-Aware, too low a value is costly and too high a value is free or
+helpful. There the correct value can be the worst choice: 4.7 to 14.0 per task
+worse than assuming 1.0.
+
+**For the main experiment (proposals for the team, not decided here):**
+
+1. **Comparison with B0.** The correct value is not B0's best fixed value under
+   Workload-Aware. H1 needs a stated comparison point: B0 with the correct value,
+   B0 with the best fixed value, or both. Otherwise a belief-aware method that
+   learns the true accuracy could lose to B0 with an optimistic value.
+2. **Querying algorithm.** Workload-Aware with GraphQuery turns belief
+   updates into threshold jumps and penalises a correct, lower confidence.
+   Either run H1 mainly with Query-Until-Confident, or change how Workload-Aware
+   handles a re-query proposal (for example, skip it and consider the next
+   module). This is a decision for step 02.
+3. **Small-difference conditions to keep.** Mismatches that stay inside a band,
+   such as q = 0.32 with accuracy and assumed confidence both in 0.7-1.0; and
+   mismatches of 0.1, which change the decisions in only 20-32% of tasks. In
+   addition, Query-Until-Confident with module confidences 0.8/0.3, where
+   decisions change in 13-49 of 49 mismatched cells but 7-36 of those differ by
+   less than 1 per task. A method that only wins where B0 fails badly would not
+   show that it helps in these conditions.
+4. **Simulator rules for step 02.** Redraw expert noise per task, since shared
+   noise hid the effect in F.6. Decide whether wrong answers may cancel each
+   other.
+5. **Streams.** Include both directions of change. Under Workload-Aware they
+   point opposite ways: after a fall in accuracy, the reference policy that
+   switches to the true value does worse than keeping the old one.

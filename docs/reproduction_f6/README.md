@@ -87,7 +87,9 @@ measured yet.
    (`experiments/run_experiment.py:146`, `:387`). Its first draws are 0.637,
    0.270, 0.041 and 0.017, so at expert confidence 0.8 the first four answers are
    correct in every trial. This is consistent with 0.8 giving the same results
-   as 1.0 above. Redrawing the noise per trial is part of the pilot.
+   as 1.0 above. With the noise redrawn per trial, success at 0.8 falls from
+   1.0 to 0.66-0.89 for the four algorithms that succeed at 1.0
+   (`docs/pilot_fixed_confidence/README.md`, Part A).
 3. **Workload-Aware decisions are threshold-based.** In this configuration
    (module confidences 1.0 / 0.1, query cost 0.32) with GraphQuery, an assumed
    confidence of at least 0.68 queries every failed module, 0.42 to 0.68 queries
@@ -96,6 +98,4 @@ measured yet.
 
 ## Next (roadmap step 01, second half)
 
-Separate the true reliability from the assumed confidence, redraw expert noise
-per trial, then run the fixed-confidence pilot: correct, optimistic and
-pessimistic B0 under constant reliability, then a mid-stream change.
+Done: the fixed-confidence pilot is in `docs/pilot_fixed_confidence/README.md`.
