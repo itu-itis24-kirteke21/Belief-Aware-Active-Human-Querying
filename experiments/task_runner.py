@@ -112,12 +112,16 @@ def run_task(
     correct_answer_cost: float = 0.0,
     incorrect_answer_cost: float = 1.0,
     state: bool = True,
+    combine_answers: bool = False,
+    skip_unworthy_queries: bool = False,
 ) -> TaskOutcome:
     """Run one task until success or until the horizon is reached.
 
     The policy assumes module_graph.expert_query_confidence for expert
     answers; answers are correct with module_graph.expert_true_accuracy.
     All modules are treated as AND gates, as in the all-AND graphs.
+    combine_answers and skip_unworthy_queries are passed to ModularPolicy;
+    both are off by default, as in the original code.
     """
     loop_termination, pre_query_termination = _termination_conditions(variant)
 
@@ -141,6 +145,8 @@ def run_task(
         query_strategy=strategy,
         verbose=False,
         variant=variant,
+        combine_answers=combine_answers,
+        skip_unworthy_queries=skip_unworthy_queries,
     )
 
     query_cost = 0.0

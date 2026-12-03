@@ -9,6 +9,37 @@ from modular_query.modules import Module
 from modular_query.utils import print_and_log
 
 
+def combine_expert_answers(answers: list[Any], confidence: float) -> tuple[Any, float]:
+    """Combine repeated expert answers about one module.
+
+    Each answer is taken to be correct with probability `confidence`,
+    independently, with equal prior odds for two possible values. Returns
+    the majority answer and the posterior probability that it is correct,
+    1 / (1 + ((1 - confidence) / confidence) ** margin), where margin is the
+    majority's lead in votes. A single answer keeps `confidence`; a tie gives
+    0.5 and the latest answer.
+    """
+    assert answers, "Need at least one answer."
+    values = list(dict.fromkeys(answers))
+    assert len(values) <= 2, "Only two-valued answers can be combined."
+    counts = [answers.count(v) for v in values]
+    if len(values) == 1 or counts[0] == counts[1]:
+        value = answers[-1]
+        margin = counts[0] if len(values) == 1 else 0
+    else:
+        winner = int(counts[1] > counts[0])
+        value = values[winner]
+        margin = counts[winner] - counts[1 - winner]
+    if margin == 0:
+        return value, 0.5
+    if confidence >= 1.0:
+        return value, 1.0
+    if confidence <= 0.0:
+        return value, 0.0
+    odds = ((1.0 - confidence) / confidence) ** margin
+    return value, 1.0 / (1.0 + odds)
+
+
 class ModuleGraph:
     """A graph of modules."""
 
@@ -192,10 +223,17 @@ class ModuleGraph:
         expert_query_module_names: set[str],
         expert_values_cache: dict[str, Any],
         disable_expert_noise: bool = False,
+        expert_answer_history: dict[str, list[tuple[Any, Any]]] | None = None,
     ) -> tuple[dict[Module, Any], dict[Module, float], float]:
         """Recompute values and confidences for all modules.
 
         Return the values and also the overall expert query cost.
+
+        If expert_answer_history is given, it replaces expert_values_cache.
+        Every new answer is stored with the module's inputs at the time, and
+        a module uses the combination (see combine_expert_answers) of the
+        answers given for its current inputs; with none, the module computes
+        its own value. Inputs must be hashable.
         """
 
         # Total query cost.
@@ -209,6 +247,12 @@ class ModuleGraph:
             # Gather all parent outputs from previously computed modules.
             for parent in self.module_to_parents[module]:
                 parent_outputs[parent.get_name()] = computed_values[parent]
+
+            inputs_key = (
+                tuple(sorted(parent_outputs.items()))
+                if expert_answer_history is not None
+                else None
+            )
 
             # Invoke the module call.
             if module.get_name() in expert_query_module_names:
@@ -230,12 +274,36 @@ class ModuleGraph:
                 # and set confidence to self.expert_query_confidence.
                 computed_values[module] = value
                 computed_confidences[module] = self.expert_query_confidence
+                if expert_answer_history is not None:
+                    history = expert_answer_history.setdefault(module.get_name(), [])
+                    history.append((inputs_key, value))
+                    computed_values[module], computed_confidences[module] = (
+                        combine_expert_answers(
+                            [a for k, a in history if k == inputs_key],
+                            self.expert_query_confidence,
+                        )
+                    )
                 # Add the expert query cost for this module.
                 query_cost = module.get_expert_query_cost()
                 assert (
                     query_cost > 0
                 ), f"Module {module.get_name()}: Query cost must be positive."
                 total_query_cost += query_cost
+            elif expert_answer_history is not None:
+                answers = [
+                    a
+                    for k, a in expert_answer_history.get(module.get_name(), [])
+                    if k == inputs_key
+                ]
+                if answers:
+                    computed_values[module], computed_confidences[module] = (
+                        combine_expert_answers(answers, self.expert_query_confidence)
+                    )
+                else:
+                    value, confidence = module.call(parent_outputs)
+                    computed_values[module] = value
+                    computed_confidences[module] = confidence
+                value = computed_values[module]
             # This check comes after the first one now.
             # Because we want our system to potentially
             # query for a module, even if it has already been queried for.

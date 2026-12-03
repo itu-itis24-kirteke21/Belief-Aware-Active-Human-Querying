@@ -17,7 +17,18 @@ class ModularPolicy:
         query_strategy: QueryStrategy,
         verbose: bool = False,
         variant: str = "balanced",
+        combine_answers: bool = False,
+        skip_unworthy_queries: bool = False,
     ) -> None:
+        """Both options are off by default, which keeps the original behavior.
+
+        combine_answers: combine repeated expert answers about a module given
+            the same inputs (ModuleGraph.compute_values) instead of keeping
+            only the latest; replaces the expert-value cache.
+        skip_unworthy_queries: in the balanced-2 variant, when the proposed
+            query is not worth its cost, ask the query strategy for another
+            module instead of not querying at all.
+        """
         self.module_graph = module_graph
         self.query_strategy = query_strategy
         assert isinstance(self.module_graph.root, StateModule)
@@ -26,6 +37,11 @@ class ModularPolicy:
         self.variant = variant
         # Keep a cache of the expert values for each queried module.
         self.expert_values_cache: dict[str, Any] = {}
+        self.skip_unworthy_queries = skip_unworthy_queries
+        # Expert answers per module, each with the module's inputs at the time.
+        self.expert_answer_history: dict[str, list[tuple[Any, Any]]] | None = (
+            {} if combine_answers else None
+        )
 
     def forward_pass_only(
         self, state: Any
@@ -46,6 +62,7 @@ class ModularPolicy:
         computed_values, computed_confidences, _ = self.module_graph.compute_values(
             expert_query_module_names=set(),
             expert_values_cache=self.expert_values_cache,
+            expert_answer_history=self.expert_answer_history,
         )
         return (
             computed_values[self.module_graph.leaf],
@@ -74,6 +91,7 @@ class ModularPolicy:
             self.module_graph.compute_values(
                 expert_query_module_names=set(),
                 expert_values_cache=self.expert_values_cache,
+                expert_answer_history=self.expert_answer_history,
             )
         )
 
@@ -102,8 +120,11 @@ class ModularPolicy:
         )
 
         # Balanced-2 variant intervention: check termination condition
-        # before making query
-        if (
+        # before making query. With skip_unworthy_queries, a refused module is
+        # treated as certain and the strategy is asked again, until a module
+        # is worth querying or the strategy proposes a refused one.
+        refused: set[str] = set()
+        while (
             self.variant == "balanced-2"
             and expert_query_module_name is not None
             and expert_query_module_names
@@ -124,22 +145,43 @@ class ModularPolicy:
             confidence_gain = (
                 self.module_graph.expert_query_confidence - current_confidence
             )
-            if confidence_gain < query_cost:
-                # Don't query - set expert_query_module_names to empty set
-                # Also, set queried to False.
-                expert_query_module_names = set()
-                queried = False
-                if self.verbose:
-                    print_and_log(
-                        f"Balanced-2: Not querying {expert_query_module_name} "
-                        f"(confidence gain {confidence_gain:.3f}"
-                        f" < cost {query_cost:.3f})"
-                    )
+            if confidence_gain >= query_cost:
+                break
+            # Don't query - set expert_query_module_names to empty set
+            # Also, set queried to False.
+            expert_query_module_names = set()
+            queried = False
+            if self.verbose:
+                print_and_log(
+                    f"Balanced-2: Not querying {expert_query_module_name} "
+                    f"(confidence gain {confidence_gain:.3f}"
+                    f" < cost {query_cost:.3f})"
+                )
+            if not self.skip_unworthy_queries:
+                break
+            refused.add(expert_query_module_name)
+            masked_confidences = {
+                module: 1.0 if module.get_name() in refused else confidence
+                for module, confidence in computed_confidences.items()
+            }
+            expert_query_module_name, timing_info, _ = (
+                self.query_strategy.get_expert_query_module(
+                    module_graph=self.module_graph,
+                    computed_values=computed_values,
+                    computed_confidences=masked_confidences,
+                )
+            )
+            if expert_query_module_name is None or expert_query_module_name in refused:
+                expert_query_module_name = None
+                break
+            expert_query_module_names = {expert_query_module_name}
+            queried = True
 
         computed_values, post_query_confidences, total_query_cost = (
             self.module_graph.compute_values(
                 expert_query_module_names=expert_query_module_names,
                 expert_values_cache=self.expert_values_cache,
+                expert_answer_history=self.expert_answer_history,
             )
         )
 
