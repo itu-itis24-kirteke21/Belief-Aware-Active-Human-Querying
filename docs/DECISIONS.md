@@ -459,3 +459,34 @@ Settles D20-D25 and D27, and refines D25.
 - **Evidence:** `docs/baselines/README.md`, "Results of the rerun"; the
   tuned B2 stays near 0.85 in stationary 0.7 (error 0.16 against B1's
   0.08).
+
+## D30. Proposal updated with the step 03 results (2026-12-04)
+
+- **Decision:** The proposal now states:
+  - only audit labels update the belief, and unaudited answers, agreement
+    with robot outputs and task outcomes are excluded. The belief is the
+    exact posterior for stationary reliability if the audited record is
+    chosen independently of its correctness. Recent-first selection was
+    biased, so audits draw uniformly from the last five tasks (D28). This
+    replaces "a fixed recent-first rule selects the record";
+  - B0 is tuned on development streams and pays no audit cost. B1 and B2
+    start from tuned B0's value with tuned prior strength, audit count and
+    window. H2 also uses an adaptive B2. End-to-end and controlled runs
+    (replayed collector labels) and the contrasts they isolate (D20, D21,
+    D29);
+  - the mandatory scenarios and costs (D29), with 5-module, OR and mixed
+    graphs optional;
+  - development and test seeds, and the master seed as the bootstrap unit
+    (D22, D23);
+  - the pilot result: B1 never significantly cheaper than tuned B0, and
+    B2 +0.46 [0.21, 0.73] per task after the drop to 0.6;
+  - beliefs and B0-B2 are implemented; the rollout controller remains.
+- **Space:** The PDF stays at 5 pages; tectonic build checked. To make
+  room, three things were cut:
+  - the list of Python dependencies;
+  - the ablation list in Analysis, now covered by the contrasts sentence;
+  - "Simulated correctness draws are exchangeable ...", replaced by the
+    selection condition.
+- **Status:** agreed (pending team). Alperen, 2026-12-04.
+- **Evidence:** `proposal/Proposal.tex`, Proposed Method and Experimental
+  Design.

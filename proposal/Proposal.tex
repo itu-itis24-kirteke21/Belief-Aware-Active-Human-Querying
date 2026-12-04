@@ -115,13 +115,15 @@ An audited response updates
 \beta_{t+1}=\beta_t+1-y_j,\qquad
 \bar\rho_t=\frac{\alpha_t}{\alpha_t+\beta_t}.
 \end{equation}
-For drift, recompute these counts from audited responses acquired within a
-recent task window. Acquisition timestamps prevent old audits from being
-mistaken for current evidence. This windowed model is an approximation,
-not exact Bayesian inference for arbitrary nonstationarity. Initially, a
-fixed recent-first rule selects the record; the policy decides whether to
-audit, not which answer content to favor. Simulated correctness draws are
-exchangeable within each specified reliability regime.
+Only audit labels update $b_t$; unaudited answers, agreement with robot
+outputs, and task outcomes are excluded for every method. For stationary
+$\rho$ this is the exact posterior given the labels if the audited record is
+chosen independently of its correctness. Recent-first selection is not: it
+favors the answer just before a success (pilot: audited labels right in 99\%
+of cases at $\rho=0.9$, 74\% at 0.6). An audit therefore draws uniformly
+among unaudited answers of the last five tasks (bias below 0.04); the policy
+decides whether to audit, not which answer. For drift, labels acquired in the
+last $W$ tasks are recounted, an approximation rather than exact inference.
 
 Across a finite stream of tasks with bounded recovery attempts, minimize
 the proposed objective
@@ -166,11 +168,9 @@ and decision latency. Model mismatch and confidence calibration remain risks.
 simulator~\cite{modular}, pinned to commit \texttt{f787f44} of its
 \texttt{feature/noisy-experts} branch, the only branch that simulates noisy experts.
 The code exposes module outputs/confidences, expert-query costs,
-query strategies, and pre/post-query information. We added the audit pool and
-hidden reliability schedules, with tests; belief updates and the rollout
-controller remain.
-The Python 3.11+ code uses NumPy, NetworkX, pandas, plotting tools, and
-AMPL/Pyomo-related dependencies. With the unmodified code, we reproduced
+query strategies, and pre/post-query information. We added the audit pool,
+hidden reliability schedules, beliefs, and B0--B2, with tests; the rollout
+controller remains. With the unmodified code, we reproduced
 Fig.~11 of App.~F.6; every non-timing value matches the published plot. In this code, one parameter sets both the expert's
 accuracy and the confidence policies assign to its answers, so F.6 never tests
 a misspecified fixed value, and all trials reuse one expert-noise sequence. We
@@ -182,43 +182,43 @@ step cap. We thus combine repeated answers to the same inputs by majority
 (confidence $1/(1+((1-c)/c)^m)$ at margin $m$) and let workload-aware querying
 skip unworthy queries. MIP (external solver) is not a prerequisite.
 
-\textbf{Scenarios.} Begin with 5- and 10-module AND/OR graphs, then mixed
-graphs if feasible. Test stationary high (0.9--1.0), moderate (0.7--0.8), and
-low (about 0.6) reliability, abrupt degradation, gradual drift, and recovery,
-with changes as large as 0.9 to 0.6.
-Change query and audit costs independently. Cap per-task decisions (40 for 10 modules) and audits;
-pre-generate external randomness for paired comparisons. As in the source, two
-wrong answers can cancel.
+\textbf{Scenarios.} Mandatory: 10-module all-AND graphs from the source
+generator (edge probability 0.3, three failing modules, module confidences
+1.0/0.1) in 60-task streams: stationary 0.9 and 0.7; drops 0.9 to 0.7 and 0.9
+to 0.6 and a rise 0.7 to 0.9 before task 30; drift 0.9 to 0.6 over tasks
+20--40. Costs $q\in\{0.16,0.32\}$ and $v\in\{0.08,0.32\}$ vary independently;
+a task allows 40 decisions and 3 audits. 5-module, OR, and mixed graphs are
+optional. As in the source, two wrong answers can cancel.
 
 \textbf{Baselines and fairness.} The main strategy is query-until-confident with
 combined answers; workload-aware querying, nearly insensitive to
 $c_{\text{expert}}$ in pilots, is a control where learning should not matter.
-B0 fixes $c_{\text{expert}}$ above and below the true reliability, under the
-released mechanism first, then the combined one. B1 uses a stationary Bayesian posterior
-mean; B2 uses a windowed posterior mean; B3 is our rollout-based policy. An
-optional true-reliability oracle and the best fixed value per condition, chosen
-on separate seeds, are information-privileged benchmarks only. For the main method comparison,
-also give B0--B2 the same audit action, price, cap, and a tuned fixed/budgeted
-audit schedule; B0 ignores labels by definition. Report budgets and realized
-information costs. Separately replay matched audit histories for B1--B3 to
-isolate the decision rule from extra feedback. No-audit B0 comparisons are
-explicit information-regime comparisons, not proof of algorithmic superiority.
+B0 fixes $c_{\text{expert}}$: tuned once on development streams pooled over
+scenarios, also above and below the truth and under the released mechanism.
+It cannot use labels, so it neither audits nor pays for audits. B1
+(stationary) and B2 (windowed) plug in a Beta posterior mean whose prior mean
+is tuned B0's value, with audits at each task start; prior strength, audit
+count, and window are tuned; H2 also uses an adaptive B2. B3 is our rollout
+policy. The oracle and the best fixed value per scenario are
+information-privileged diagnostics. End-to-end runs let each method buy its
+own audits. Controlled runs replay one collector's labels (tuned-B0 queries,
+fixed schedule) to every method at the same tasks, isolating the decision rule.
+Contrasts separate learning (B1/B0), recency (B2/B1; windowed/stationary B3),
+audit timing (adaptive/fixed B3), and planning (B3/plug-in).
 
 \textbf{Analysis.} Primary metric: cumulative failure/timeout+query+audit cost.
 Also report success, query/audit counts, querying workload, verification cost,
 reliability estimation error, post-change recovery time, and CPU latency.
-Hidden truth is used only for evaluation. Use disjoint development and test
-graph/seed/schedule sets; no tuning on test streams. Target 20 independent
-master seeds with paired runs and 95\% cluster-bootstrap intervals. Ablate
-learning, drift adaptation, VOI, graph-aware benefit, and auditing; prioritize
-VOI and adaptation. Report effect sizes and negative results, not just significance.
-Pilots locate a likely failure of plug-in learning: query-until-confident stops
-at estimated success 0.5 whatever the costs, so a lower, correct belief asks
-more. Near reliability 0.6 the correct value lost to an overconfident one, and
-after a drop, switching to the true value raised cost. We thus expect H1 mainly
-at 0.7--1.0 and H3's gains where plug-ins over-ask. H2 is tested in two rules:
-windowed against stationary B3 (the drift-adaptation ablation), and B2 against
-B1, where we expect gains only after rises.
+Hidden truth is used only for evaluation. Tuning and pilots use development
+seeds; the test split runs once, with 20 master seeds. Per-seed mean costs are
+resampled by master seed (paired 95\% cluster bootstrap). Report effect sizes and negative results, not just significance.
+Pilots locate a failure of plug-in learning: query-until-confident stops at
+estimated success 0.5 whatever the costs, so a lower, correct belief asks more.
+In a development pilot ($q=0.32$, $v=0.16$), B1 was never significantly cheaper
+than tuned B0, and B2's faster tracking after a drop to 0.6 cost 0.46 more per
+task [0.21, 0.73]. We thus expect H1 mainly against misspecified values and
+H3's gains where plug-ins over-ask. H2 is tested in two rules: windowed against
+stationary B3 (the drift-adaptation ablation), and B2 against B1.
 
 \newpage
 \section{Expected Contributions and Limitations}
