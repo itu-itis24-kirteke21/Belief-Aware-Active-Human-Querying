@@ -286,3 +286,99 @@ Sets the value that D9 left to step 02.
 - **Status:** decided. Furkan asked for the update after the team's review.
 - **Evidence:** `proposal/Proposal.tex`, Proposed Method and Experimental
   Design.
+
+## D20. B0, B1 and B2 (2026-12-04)
+
+- **Decision:**
+  - All three use the main recovery rule (D12): GraphQuery,
+    Query-Until-Confident, combined answers, 40 steps. Workload-Aware is the
+    control. They differ only in the reliability c that the rule assumes and
+    in the audits they buy.
+  - B0 assumes a fixed c and never audits, so it pays no audit cost. It is
+    reported as *tuned B0*, at every value of the grid {1.0, 0.9, 0.8, 0.7,
+    0.6}, and as *best B0* per scenario (privileged, D7). Tuned B0 is the
+    single value with the lowest mean cost on development streams, pooled
+    over all scenarios.
+  - B1 assumes the posterior mean of Beta(α0, β0) over every audit label,
+    clipped to [0.5, 1]. Its prior mean is the tuned B0 value, so it
+    differs from tuned B0 only by learning. The prior strength n0 is tuned.
+  - B2 is B1 counting only audits of records acquired in the last W tasks
+    (acquisition time, D16). W is tuned.
+  - B1 and B2 audit on the same fixed schedule: k audits at the start of
+    each task. k is tuned.
+  - The oracle (true reliability) is a diagnostic only.
+  - Only audit labels update beliefs. Unaudited answers, agreement with
+    robot outputs and task outcomes are excluded for every method.
+- **Status:** proposed. Alperen, step 03; for review by Furkan and the team.
+- **Why:** Feedback item 6 asks for a reasonably tuned fixed-confidence
+  baseline and no audit costs for methods that cannot use labels. Tying
+  B1's prior to tuned B0 isolates learning. The exclusions follow the
+  proposal and D18; feedback item 3 asks for them to be stated.
+- **Evidence:** `docs/baselines/README.md`; `experiments/baselines.py`;
+  `tests/test_baselines.py`.
+
+## D21. End-to-end and controlled runs (2026-12-04)
+
+- **Decision:**
+  - End-to-end: every method meets the same streams (graphs, noise,
+    schedules) and produces its own records, audits and cost.
+  - Controlled: a collector (tuned B0's decisions with B1's audit schedule)
+    runs the stream first. Every method then runs it again with its belief
+    reading the collector's audit results at the same tasks, without
+    auditing. The collector's audit cost is reported once.
+- **Status:** proposed. Alperen, step 03.
+- **Why:** Roadmap step 03 asks for both. Feedback item 6 asks how matched
+  audit histories are built when policies collect different records. The
+  collector's querying does not depend on labels, so the history is the
+  same for every method under test.
+- **Evidence:** `docs/baselines/README.md`, "Two experiment types";
+  `test_controlled_run_replays_the_collector_audits`.
+
+## D22. Development and test splits (2026-12-04)
+
+- **Decision:** Every draw is seeded by (406, split, master seed, scenario,
+  stream, task, purpose). Split 0 (development) is for tuning and pilots:
+  tuning seeds 0-9 and pilot seeds 10-19 are disjoint. Split 1 (test) is
+  run once, after step 05 freezes the settings.
+- **Status:** proposed. Alperen, step 03.
+- **Why:** Feedback item 7 asks for parameters chosen on development data.
+
+## D23. Bootstrap unit: the master seed (2026-12-04)
+
+- **Decision:** Costs are averaged per method, scenario and master seed
+  first. A paired cluster bootstrap (10,000 resamples, 95% percentile
+  interval) resamples master seeds and keeps all methods of a seed
+  together. Tasks are never resampled on their own.
+- **Status:** proposed. Alperen, step 03.
+- **Why:** The proposal names the master seed as the independent unit.
+  Tasks within a stream share the belief and are not independent.
+
+## D24. Audit cap and pilot audit price (2026-12-04)
+
+- **Decision:** At most 3 audits per task for every method (D16 left the
+  value to step 03). The development pilot uses v = 0.16 (half a query at
+  q = 0.32). The cost regimes of the main experiment are set in step 05.
+- **Status:** proposed. Alperen, step 03.
+
+## D25. Criteria for H1-H3 (2026-12-04)
+
+- **Decision:** Use the support and contradiction criteria of
+  `docs/baselines/README.md`, "Comparison matrix", for the frozen
+  evaluation. A difference below 0.5 per task counts as no practical
+  difference.
+- **Status:** proposed. Alperen, step 03; the owners of H1 (Furkan) and H3
+  (İbrahim) should confirm or change their rows before step 05.
+- **Why:** Feedback item 7 asks for measurable criteria that would support
+  or contradict each hypothesis.
+
+## D26. Which record an audit picks (2026-12-04)
+
+- **Question:** Recent-first auditing (D16) picks the last answer of the
+  previous task. That answer often came just before a successful execution,
+  so its label may be right more often than average, and the Beta belief
+  may overestimate reliability.
+- **Options:** keep recent-first and report the bias; pick a uniformly
+  random record among those of the most recent task; or pick uniformly
+  among all eligible records in the window.
+- **Status:** open. The development pilot measures the bias
+  (`docs/baselines/label_selection.csv`).

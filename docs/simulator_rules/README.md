@@ -232,7 +232,8 @@ reliability into its assumed confidence fails it.
 
 - **Step 03:** belief updates (B1, B2) and audit schedules. They plug in
   through `run_task`'s `auditor` and the assumed confidence. B1 and B2 must
-  also pass V8 and V9.
+  also pass V8 and V9. Done in `docs/baselines/README.md`; B1 and B2
+  set the assumed confidence through `run_task`'s `belief`.
 - **Step 04:** the rollout's model of outcomes. It must follow D18.
 - **Other graph shapes:** OR and mixed graphs, where `task_cost_proxy` adds
   an OR term, are not validated here.

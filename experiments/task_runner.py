@@ -146,6 +146,7 @@ def run_task(
     skip_unworthy_queries: bool = False,
     stream: TaskStream | None = None,
     auditor: Callable[[StreamView], bool] | None = None,
+    belief: Callable[[StreamView], float] | None = None,
 ) -> TaskOutcome:
     """Run one task until success or until the horizon is reached.
 
@@ -160,9 +161,16 @@ def run_task(
     auditor (if given) sees the StreamView and says whether to audit;
     each audit costs stream.audit_cost and one step. Audits happen only
     while Audit is available.
+
+    belief (if given) sets the reliability the policy assumes: before each
+    decision, after any audits, module_graph.expert_query_confidence is
+    set to belief(view). B1 and B2 (experiments/baselines.py) use it; B0
+    keeps the graph's fixed value.
     """
     if auditor is not None and stream is None:
         raise ValueError("An auditor needs a stream.")
+    if belief is not None and stream is None:
+        raise ValueError("A belief needs a stream.")
     loop_termination, pre_query_termination = _termination_conditions(variant)
 
     # Ground truth: every module answered correctly by the expert.
@@ -217,12 +225,14 @@ def run_task(
             decisions.append(f"Q:{module.get_name()}")
 
     def offer_audits() -> None:
-        """A decision step: audit while the auditor wants to and can."""
+        """A decision step: audit while the auditor wants to and can, then
+        set the assumed reliability from the belief."""
         nonlocal audit_cost, n_audits, timesteps
-        if stream is None or auditor is None:
+        if stream is None:
             return
         while (
-            timesteps < horizon
+            auditor is not None
+            and timesteps < horizon
             and stream.can_audit()
             and auditor(stream.view(timesteps, horizon))
         ):
@@ -231,6 +241,10 @@ def run_task(
             n_audits += 1
             timesteps += 1
             decisions.append(f"A:{result.record.record_id}")
+        if belief is not None:
+            module_graph.expert_query_confidence = belief(
+                stream.view(timesteps, horizon)
+            )
 
     # The stream starts recording after the noise-free ground-truth pass.
     if stream is not None:
