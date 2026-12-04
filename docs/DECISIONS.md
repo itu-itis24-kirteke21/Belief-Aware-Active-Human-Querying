@@ -422,3 +422,40 @@ Replaces the record-selection part of D16 and decides D26.
     not which answer content to favor.
 - **Evidence:** `docs/baselines/README.md`, "Rerun with uniform audit
   selection"; `test_uniform_selection_*`.
+
+## D29. Step 03 decisions settled; configuration for step 05 (2026-12-04)
+
+Settles D20-D25 and D27, and refines D25.
+
+- **Decision:**
+  - D20-D24 are agreed as written. D27's proposal is adopted as D28.
+  - **H1 criteria (refines D25).** "Misspecified" means a fixed value other
+    than tuned B0. The support criterion also needs a win against a value
+    within 0.2 of the truth, not only against the degenerate 1.0.
+  - **H2 plug-in test (refines D25).** C4/C5 report the tuned B2 and an
+    adaptive B2 (n0 = 2, W = 10). The tuned B2 barely moves (see Evidence),
+    so it cannot test recency sensitivity. The main H2 test stays
+    C6 in B3 (D15).
+  - **Mandatory configuration for the frozen evaluation:**
+    - 10-module all-AND graphs from the source generator (edge probability
+      0.3, 3 failing modules, module confidences 1.0/0.1);
+    - the six pilot scenarios: 60 tasks, abrupt changes before task 30,
+      drift over tasks 20-40;
+    - q ∈ {0.16, 0.32} × v ∈ {0.08, 0.32}; λ_T = 10, with 5 and 20 as
+      sensitivity; audit cap 3; H = 40;
+    - test split, 20 master seeds, one stream per seed and scenario;
+    - B0-B2 tuned per cost regime on development seeds 0-9, as in the
+      pilot.
+  - **Optional:** 5-module graphs, OR and mixed graphs (their success
+    estimate is not validated, step 02), module-specific reliability.
+  - **Workload.** B0-B2 in the mandatory configuration: about 10 methods ×
+    6 scenarios × 4 cost regimes × 20 seeds × 60 tasks ≈ 290,000 tasks,
+    under 10 minutes on 8 cores at the pilot's rate. B3's rollouts set
+    the real budget; step 04 measures them.
+- **Status:** agreed (pending team). Alperen, 2026-12-04.
+- **Why:** Feedback item 7 asks for concrete configurations and
+  measurable criteria, chosen on development data. Item 9 asks for a
+  realistic workload estimate.
+- **Evidence:** `docs/baselines/README.md`, "Results of the rerun"; the
+  tuned B2 stays near 0.85 in stationary 0.7 (error 0.16 against B1's
+  0.08).

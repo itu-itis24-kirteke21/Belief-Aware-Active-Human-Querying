@@ -4,8 +4,9 @@ This document fixes what B0, B1 and B2 do, how methods are compared, and how
 cost and uncertainty are reported. It also records a development pilot that
 tunes B0-B2 and runs both experiment types once.
 
-Step 03 is done by Alperen, with Furkan. The decisions it needs are D20-D26
-in `docs/DECISIONS.md`. All of them are *proposed* until the team confirms them.
+Step 03 is done by Alperen, with Furkan. Its decisions are D20-D29 in
+`docs/DECISIONS.md`. They are *agreed (pending team)*: Alperen settled them
+in D28 and D29, and the team still has to confirm them.
 
 Code:
 
@@ -441,3 +442,45 @@ B1 fell from 0.96 to 0.70 within 25 tasks after a drop from 0.95 to 0.6.
    rise.
 6. **C3.** B1 − oracle is closer to 0 than in the first run in every
    scenario: B1 now learns what the oracle knows.
+
+### Results of the rerun
+
+Same size and run time as the first run, at commit `35fca21`. The tables
+and the figure in this folder are from this run. The B0 rows of the tuning
+table repeat the first run exactly. Tuned: B0 = 0.9; B1 n0 = 10, k = 1; B2
+W = 5.
+
+![Assumed reliability, uniform selection](assumed_reliability.png)
+
+| # | Prediction | Result |
+|---|---|---|
+| 1 | Bias within 0.05 at 0.6, 0.7 and 0.9 | Confirmed. B1: +0.003 / +0.012 / +0.017; B2: +0.030 / +0.032 / +0.023; collector: −0.004 / +0.021 / +0.019 (first run: +0.13 / +0.17 / +0.09). A small positive gap remains, about the size of the sampling error with 450-1,700 labels. |
+| 2 | B0 = 0.9 with identical rows; B1 keeps k = 1 and n0 = 10 | Confirmed. B2's window changed from 10 to 5. |
+| 3 | B1 stays above 0.794 at 0.9 and falls below it at 0.7 and after the drops | Partly. Above it in 100% of stationary-0.9 tasks. Below it in 58% of the second half of stationary 0.7, but only 11-20% of the tasks after the drops. With n0 = 10 and one label per task, 30 tasks are not enough to move far. |
+| 4 | C1: +0.16 at 0.9; +0.2 to +0.8 at 0.7; above +0.5 and significant after the drop to 0.6 and in the drift | Mostly wrong. +0.158 at 0.9 holds. Stationary 0.7: +0.02 [−0.36, 0.34]. Drop to 0.6: +0.15 [0.04, 0.31]. Drift: +0.05 [−0.02, 0.12]. The largest is the rise: +0.33 [0.06, 0.62]. There B1 learns 0.7 first and is slow to unlearn it (below 0.794 in half of the tasks after the rise). B1 moves too slowly for the cost of tracking to show. |
+| 5 | B2 − B1 after the change: positive after the drop to 0.6; within ±0.3 after the rise | Confirmed. Drop to 0.6: +0.46 [0.21, 0.73] end to end, +0.30 [−0.41, 0.88] controlled. Drift: +0.27 [0.01, 0.57] and +0.37 [0.05, 0.74]. Rise: −0.03 and −0.11. |
+| 6 | B1 − oracle closer to 0 than in the first run, in every scenario | Not confirmed. It is closer in two scenarios, further in three, and equal at 0.9. Still −2.6 after the drop to 0.6 and −1.6 in the drift. |
+
+**What changed and what did not.**
+
+- **The labels are now usable.** Without the selection bias, B1 learns
+  the true level at the rate the prior allows. In stationary 0.7 its error
+  in the second half falls from 0.17 to 0.08.
+- **Learning still does not pay under the plug-in rule.** B1 is never
+  significantly cheaper than tuned B0. Where B1 tracks a drop, B2 tracks it
+  faster and pays more: +0.46 per task after the drop to 0.6, now
+  significant. This is the cost-blind stopping effect of D14, and the
+  reason D15 tests H2 mainly in B3.
+- **Tuning on cost picks beliefs that barely move.** The tuned B2
+  (W = 5, n0 = 10) counts about 5 labels against a prior worth 10. In
+  stationary 0.7 it stays near 0.85, so its error (0.16) is twice B1's.
+  The B1 tuning table shows the same effect: n0 = 2 costs 0.25 more
+  pooled. For the plug-in rule, the cheapest belief is the one closest to
+  "assume 0.9". A tuned B2 therefore cannot show recency sensitivity.
+  D29 adds an adaptive B2 (n0 = 2, W = 10) for H2.
+- **The oracle remains a poor cost reference**, for the same reason
+  (−2.6 per task after the drop to 0.6).
+
+**Consequences.** D29 freezes these choices for step 04/05. B3 (step 04)
+uses D28's selection, the full posterior and priced queries. The main runs
+include q = 0.16, where 0.8 and 0.9 decide differently.
