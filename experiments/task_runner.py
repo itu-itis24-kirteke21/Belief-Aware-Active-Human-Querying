@@ -7,10 +7,14 @@ gives the same results as ``run_experiment``.
 
 Task streams, pilots and later experiments build on this module, so that the
 expert's true accuracy can differ from the confidence the policy assumes
-(``ModuleGraph.expert_true_accuracy``) and can change between tasks.
+(``ModuleGraph.expert_true_accuracy``) and can change between tasks. With a
+``TaskStream`` (``experiments/task_stream.py``), a task also records every
+answer and may audit answers from earlier tasks (step 02 rules,
+``docs/simulator_rules/README.md``).
 """
 
 from dataclasses import dataclass
+from typing import Callable
 
 import numpy as np
 
@@ -19,6 +23,7 @@ from experiments.run_experiment import (
     DummyTerminationCondition,
     TerminationCondition,
 )
+from experiments.task_stream import StreamView, TaskStream
 from modular_query.modular_policy import ModularPolicy
 from modular_query.module_graph import ModuleGraph
 from modular_query.module_utils import generate_random_module_graph
@@ -37,12 +42,18 @@ VARIANT_NAMES = {
 }
 
 
+# Main value of the penalty for a task that reaches the step cap without
+# success (D17 in docs/DECISIONS.md); the pilots used the same value.
+TIMEOUT_PENALTY = 10.0
+
+
 @dataclass(frozen=True)
 class TaskOutcome:
     """What happened in one task.
 
-    decisions lists the actions in order: "Q:<module>" for a paid query and
-    "E" for an execution.
+    decisions lists the actions in order: "Q:<module>" for a paid query,
+    "A:<record id>" for an audit and "E" for an execution. task_cost is the
+    cost of the executions (failure cost).
     """
 
     success: bool
@@ -52,6 +63,8 @@ class TaskOutcome:
     task_cost: float
     timesteps: int
     decisions: tuple[str, ...]
+    n_audits: int = 0
+    audit_cost: float = 0.0
 
     @property
     def failed_executions(self) -> int:
@@ -59,9 +72,26 @@ class TaskOutcome:
         return self.n_executions - int(self.success)
 
     @property
+    def timed_out(self) -> bool:
+        """Whether the task reached the step cap without success.
+
+        A task ends only at success or at the cap.
+        """
+        return not self.success
+
+    @property
     def total_cost(self) -> float:
-        """Failure cost plus query cost."""
-        return self.task_cost + self.query_cost
+        """Failure cost plus query and audit cost, without a timeout penalty."""
+        return self.task_cost + self.query_cost + self.audit_cost
+
+    def cost(self, timeout_penalty: float) -> float:
+        """The task's cost in the objective: every failed execution, query
+        and audit, plus timeout_penalty if the task timed out.
+
+        The penalty is added to the cost of the failed executions, also
+        when the last step was one (D17).
+        """
+        return self.total_cost + timeout_penalty * float(self.timed_out)
 
 
 def make_task_graph(
@@ -114,6 +144,8 @@ def run_task(
     state: bool = True,
     combine_answers: bool = False,
     skip_unworthy_queries: bool = False,
+    stream: TaskStream | None = None,
+    auditor: Callable[[StreamView], bool] | None = None,
 ) -> TaskOutcome:
     """Run one task until success or until the horizon is reached.
 
@@ -122,7 +154,15 @@ def run_task(
     All modules are treated as AND gates, as in the all-AND graphs.
     combine_answers and skip_unworthy_queries are passed to ModularPolicy;
     both are off by default, as in the original code.
+
+    With a stream, the task is the stream's next task: the stream sets the
+    expert's true accuracy and records every answer. Before each decision,
+    auditor (if given) sees the StreamView and says whether to audit;
+    each audit costs stream.audit_cost and one step. Audits happen only
+    while Audit is available.
     """
+    if auditor is not None and stream is None:
+        raise ValueError("An auditor needs a stream.")
     loop_termination, pre_query_termination = _termination_conditions(variant)
 
     # Ground truth: every module answered correctly by the expert.
@@ -151,8 +191,10 @@ def run_task(
 
     query_cost = 0.0
     task_cost = 0.0
+    audit_cost = 0.0
     n_queries = 0
     n_executions = 0
+    n_audits = 0
     timesteps = 0
     correct = False
     decisions: list[str] = []
@@ -174,39 +216,48 @@ def run_task(
             timesteps += 1
             decisions.append(f"Q:{module.get_name()}")
 
-    if variant == "greedy":
-        action, _, _ = policy.forward_pass_only(state)
-        execute(action)
+    def offer_audits() -> None:
+        """A decision step: audit while the auditor wants to and can."""
+        nonlocal audit_cost, n_audits, timesteps
+        if stream is None or auditor is None:
+            return
+        while (
+            timesteps < horizon
+            and stream.can_audit()
+            and auditor(stream.view(timesteps, horizon))
+        ):
+            result = stream.audit()
+            audit_cost += stream.audit_cost
+            n_audits += 1
+            timesteps += 1
+            decisions.append(f"A:{result.record.record_id}")
 
-    while timesteps < horizon and not correct:
-        action, cost, queried, module, pre_conf, post_conf, _ = policy.get_action(
-            state=state
-        )
-        record_query(cost, queried, module)
-        if timesteps >= horizon:
-            break
+    # The stream starts recording after the noise-free ground-truth pass.
+    if stream is not None:
+        stream.start_task(module_graph)
+    try:
+        if variant == "greedy":
+            offer_audits()
+            if timesteps < horizon:
+                action, _, _ = policy.forward_pass_only(state)
+                execute(action)
 
-        if variant in ("conservative", "balanced-2", "query-all"):
-            while (
-                queried
-                and module is not None
-                and not loop_termination.evaluate(
-                    new_confidences=post_conf,
-                    old_confidences=pre_conf,
-                    queried_module=module,
-                    current_query_cost=cost,
-                    and_modules=strategy.and_modules,
-                    or_modules=strategy.or_modules,
-                    module_name_to_module=name_to_module,
-                )
-            ):
-                action, cost, queried, module, pre_conf, post_conf, _ = (
-                    policy.get_action(state=state)
-                )
-                if (
+        while timesteps < horizon and not correct:
+            offer_audits()
+            if timesteps >= horizon:
+                break
+            action, cost, queried, module, pre_conf, post_conf, _ = policy.get_action(
+                state=state
+            )
+            record_query(cost, queried, module)
+            if timesteps >= horizon:
+                break
+
+            if variant in ("conservative", "balanced-2", "query-all"):
+                while (
                     queried
                     and module is not None
-                    and pre_query_termination.evaluate(
+                    and not loop_termination.evaluate(
                         new_confidences=post_conf,
                         old_confidences=pre_conf,
                         queried_module=module,
@@ -216,14 +267,36 @@ def run_task(
                         module_name_to_module=name_to_module,
                     )
                 ):
-                    break
-                record_query(cost, queried, module)
-                if timesteps >= horizon:
-                    break
+                    offer_audits()
+                    if timesteps >= horizon:
+                        break
+                    action, cost, queried, module, pre_conf, post_conf, _ = (
+                        policy.get_action(state=state)
+                    )
+                    if (
+                        queried
+                        and module is not None
+                        and pre_query_termination.evaluate(
+                            new_confidences=post_conf,
+                            old_confidences=pre_conf,
+                            queried_module=module,
+                            current_query_cost=cost,
+                            and_modules=strategy.and_modules,
+                            or_modules=strategy.or_modules,
+                            module_name_to_module=name_to_module,
+                        )
+                    ):
+                        break
+                    record_query(cost, queried, module)
+                    if timesteps >= horizon:
+                        break
 
-        if timesteps >= horizon:
-            break
-        execute(action)
+            if timesteps >= horizon:
+                break
+            execute(action)
+    finally:
+        if stream is not None:
+            stream.end_task()
 
     return TaskOutcome(
         success=bool(correct),
@@ -233,4 +306,6 @@ def run_task(
         task_cost=task_cost,
         timesteps=timesteps,
         decisions=tuple(decisions),
+        n_audits=n_audits,
+        audit_cost=audit_cost,
     )

@@ -192,3 +192,76 @@ Replaces D14.
     case.
 - **Evidence:** `docs/pilot_answer_mechanisms/README.md`; `proposal/Proposal.tex`,
   Analysis.
+
+## D16. Simulator rules for Execute, Query and Audit (2026-12-04)
+
+- **Decision:** Follow the rules in `docs/simulator_rules/README.md`. Beyond
+  what the proposal already states:
+  - True reliability is fixed within a task and changes only between tasks.
+    Gradual drift is a per-task schedule.
+  - Whether an answer is right is decided when it is given. An audit reveals
+    it and never redraws it.
+  - Every answer is recorded with the module's inputs at that moment, under
+    both answer mechanisms.
+  - Audits happen at decision steps of a running task, on records from
+    earlier tasks, most recent first. Each costs v and one step of the
+    current task's cap. An optional per-task audit cap applies; step 03 sets
+    its value.
+  - The acquisition time is the task in which the answer was given. A
+    windowed belief counts audited records by this time, not by audit time.
+  - With combined answers, a descendant's answer stops applying when its
+    inputs change, not when an upstream module is asked.
+- **Status:** proposed. Furkan does step 02; İbrahim reviews.
+- **Why:** The roadmap asks step 02 to fix these points, and the proposal
+  leaves them open.
+- **Evidence:** `docs/simulator_rules/README.md`; validation scenarios V1-V12
+  in `tests/test_task_stream.py`.
+
+## D17. Timeout cost and value (2026-12-04)
+
+Sets the value that D9 left to step 02.
+
+- **Decision:**
+  - Each failed execution costs 1. A task that reaches the step cap without
+    success also pays λ_T, even when its last step was a failed execution.
+  - λ_T = 10 in the main runs, with 5 and 20 as a sensitivity check.
+- **Status:** agreed (pending team). Furkan accepted on 2026-12-04; İbrahim
+  reviews.
+- **Why:**
+  - The proposal says a timeout "replaces, rather than duplicates, a final
+    failure penalty". Read per step, a timed-out task would pay 1 less when
+    the cap falls on an execution than when it falls on a query. Adding the
+    penalty instead charges every failed execution the same. The two
+    readings differ by at most 1 per timed-out task.
+  - All step 01 pilots used this rule and value, so the evidence for D12 and
+    D14 holds under it.
+  - The value is a cost-regime choice, like q and v. The sensitivity check
+    shows whether conclusions depend on it.
+- **Follow-up:** after İbrahim's review, reword the proposal sentence, for
+  example to "a timeout adds λ_T to the failures already charged".
+- **Evidence:** `docs/simulator_rules/README.md`, "Costs and timeout"; V7.
+
+## D18. What policies may use (2026-12-04)
+
+- **Decision:**
+  - Policies read only:
+    - their own forward passes and records;
+    - audit results and whether each execution succeeded;
+    - the task and step counters (`StreamView`).
+  - The reliability schedule and the correctness of unaudited answers are
+    for evaluation only.
+  - Policies treat the action and the modules as black boxes. They may not:
+    - invert a failed action;
+    - use the action's value across tasks;
+    - use gate types.
+  - Execution outcomes are not used as reliability labels.
+  - Every new policy, including B1-B3, must pass V8 and V9.
+- **Status:** proposed.
+- **Why:** In the all-AND graphs the correct action is always True (500 of
+  500 generated graphs), and the action is one bit. A failed execution
+  therefore reveals the correct action. Likewise, the human's answer is the
+  module's gate function. The released algorithms use neither, and our
+  policies must not either.
+- **Evidence:** `docs/simulator_rules/README.md`, "What policies must not
+  exploit". V8 fails for a policy that copies the hidden reliability into its
+  assumed confidence.

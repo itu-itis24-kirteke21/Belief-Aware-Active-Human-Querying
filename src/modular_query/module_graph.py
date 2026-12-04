@@ -1,7 +1,7 @@
 """Module graph."""
 
 from collections import deque
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 
@@ -113,6 +113,15 @@ class ModuleGraph:
             if expert_value_rng is not None
             else np.random.default_rng()
         )
+
+        # Called for every expert answer (not for noise-free evaluator passes)
+        # with (module name, the module's inputs, answer, whether the answer
+        # is right for those inputs). The environment uses it to keep answer
+        # records (experiments/task_stream.py); the last argument is hidden
+        # from policies.
+        self.expert_answer_hook: (
+            Callable[[str, tuple[tuple[str, Any], ...], Any, bool], None] | None
+        ) = None
 
     def reset_expert_value_rng(self, expert_value_rng: np.random.Generator) -> None:
         """Reset the expert value rng."""
@@ -257,7 +266,8 @@ class ModuleGraph:
             # Invoke the module call.
             if module.get_name() in expert_query_module_names:
                 # If this module is the module to query, call the expert.
-                value = module.call_expert(parent_outputs)
+                true_value = module.call_expert(parent_outputs)
+                value = true_value
                 # Return true expert value with probability expert_true_accuracy,
                 # opposite value with probability 1 - expert_true_accuracy
                 # NOTE: assumes that value is a boolean or integer in {0,1}.
@@ -270,6 +280,13 @@ class ModuleGraph:
                         value = not value
                     elif isinstance(value, (int, float)):
                         value = 1 - value
+                if self.expert_answer_hook is not None and not disable_expert_noise:
+                    self.expert_answer_hook(
+                        module.get_name(),
+                        tuple(sorted(parent_outputs.items())),
+                        value,
+                        bool(value == true_value),
+                    )
                 # Use the expert's value,
                 # and set confidence to self.expert_query_confidence.
                 computed_values[module] = value
