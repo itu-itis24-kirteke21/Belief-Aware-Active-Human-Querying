@@ -5,13 +5,14 @@ from pathlib import Path
 from typing import Any, Callable, Type
 
 import numpy as np
-from tomsutils.utils import draw_dag
 
 from modular_query.module_graph import ModuleGraph
 from modular_query.modules import ActionModule, Module, StateModule
 
 
 def draw_module_graph(module_graph: ModuleGraph, outfile: Path) -> None:
+    from tomsutils.utils import draw_dag
+
     """Draw a visualization of the module graph."""
     edges: list[tuple[str, str]] = []
     for module, parents in module_graph.module_to_parents.items():

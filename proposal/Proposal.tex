@@ -8,7 +8,7 @@
 \usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
 \hypersetup{pdftitle={Belief-Aware Active Human Querying for Modular Robot Failure Recovery},
-  pdfauthor={İbrahim Bancar, Furkan Kırteke, Alperen Sağlam}}
+  pdfauthor={\.{I}brahim Bancar, Furkan K\i{}rteke, Alperen Sa\u{g}lam}}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{4pt}
 \setlength{\emergencystretch}{2em}
@@ -21,10 +21,10 @@
 \newcommand{\Execute}{\mathrm{E}}
 \title{\vspace{-1.3cm}\Large\bfseries Belief-Aware Active Human Querying\\
 for Modular Robot Failure Recovery}
-\author{İbrahim Bancar\qquad Furkan Kırteke\qquad Alperen Sağlam\\[3pt]
+\author{\.{I}brahim Bancar\qquad Furkan K\i{}rteke\qquad Alperen Sa\u{g}lam\\[3pt]
 \normalsize Istanbul Technical University\;--\;AI and Data Engineering\\
 \normalsize YZV406E Robotics, Fall 2026\;|\;Project Proposal}
-\date{\small November 2026}
+\date{\small December 2026}
 \begin{document}
 \maketitle
 \vspace{-0.8cm}
@@ -41,257 +41,199 @@ recovery decisions, while retaining module dependencies. Evaluation is simulatio
 
 
 \section{Primary Reference and Related Work}
-Our primary reference is Banerjee et al.'s HRI 2026 framework for modular
-failure recovery~\cite{modular}. It combines module confidence, dependency-aware
-module selection, and human workload to decide what and when to query.
-Its Boolean-module simulator varies graph structure, confidence, and query
-cost. Appendix F.6 studies imperfect human feedback using fixed
-expert-confidence values, rather than online estimates of human reliability.
-We study learning reliability, not adding previously absent human-error
-or workload modeling.
+Banerjee et al.'s HRI framework combines module confidence, dependency-aware
+module selection and querying workload~\cite{modular}. Its Boolean benchmark
+controls graph structure and query cost; its feeding studies ground the
+modular architecture in a concrete robotic setting. Appendix F.6 varies
+fixed expert confidence. Our study estimates initially unknown, changing
+reliability from paid verification.
 
-Seo and Kia~\cite{seo} jointly estimate target state and human-source
-reliability in a Bayesian localization model. We transfer the principle of
-maintaining uncertainty about reliability, not their spatial observation
-model or complete estimator. Banerjee et al.'s LinUCB-QG~\cite{bandit} compares
-a worst-case performance gap derived from action-confidence intervals against
-predicted querying workload in robot-assisted feeding.
-Its action-selection problem differs from modular recovery, so its algorithm
-cannot be reused unchanged. Value-of-information theory~\cite{howard} motivates
-paying for information only when its expected decision benefit exceeds its cost.
-These established ideas are foundations, not novelty claims.
-Learning to defer with limited expert predictions~\cite{hemmer} also addresses
-scarce expert data; unlike that supervised expertise-prediction approach, we
-study sequential verification costs within a modular recovery graph.
+Seo and Kia jointly estimate physical state and human reliability in
+localization~\cite{seo}. LinUCB-QG weighs help against workload in assistive
+feeding~\cite{bandit}. Learning to defer addresses scarce expert
+predictions~\cite{hemmer}; learning from crowds selects queries under
+heterogeneous annotator expertise~\cite{yan}. Beck et al.\ price verification
+and correction separately for active labeling~\cite{beck}. Howard formalizes
+the decision value of information~\cite{howard}, and Huan and Marzouk
+approximate future value in sequential experiment design~\cite{huan}. Our
+contribution is to price a verification of a past human answer by its
+expected effect on future dependency-aware robot recovery costs.
 
-\section{Research Gap and Objectives}
-The unresolved question is: \emph{How should a modular policy execute, query,
-or verify previous feedback while learning unknown, potentially changing
-human reliability under explicit interaction costs?} The proposed extension
-couples a reliability belief to dependency-aware recovery and a new audit
-action. Merely substituting a posterior mean for expert confidence would not
-capture the future value of verification.
+\section{Preliminary Experiments and Research Questions}
+At upstream commit \texttt{f787f44}, we reproduced Appendix F.6 Fig.~11
+(10-node all-AND graphs, 100 trials, confidence $1.0/.8/.6/.4$).
+The upper panel fixes Query-Until-Confident-Workload-Aware and varies module
+selectors; the lower panel fixes GraphQuery and varies querying algorithms.
+All 160 plotted non-timing values matched at figure precision; timing is
+hardware-dependent. We retained the source non-MIP configuration.
 
-We will test whether (H1) verified learning improves on a misspecified fixed
-estimate, (H2) recency sensitivity helps after reliability changes, and
-(H3) decision-aware auditing improves cost over equally informed plug-in
-baselines in some cost regimes. These are hypotheses, not results. We claim
-a specific adaptation, not the first use of Bayesian learning or active querying.
+Separating true reliability from assumed confidence and redrawing expert
+noise each task enabled paired stationary sweeps and 60-task streams with
+abrupt changes. We measured success, query counts and running cost. Under
+the released Query-Until-Confident rule, a $.60$ assumption could exhaust
+20 steps without executing. The workload-aware rule could stop querying
+after one answer. Tracking the true value after a drop could raise cost.
+Follow-up pilots motivated combining repeated answers for identical inputs.
+H1 tests learning versus fixed confidence; H2 tests recency under drift;
+H3 tests adaptive audit timing versus a fixed audit schedule.
 
 \newpage
 \section{Proposed Method}
-\subsection*{Information model and actions}
-Let $G=(V,E)$ be a known dependency graph. Module $i$ outputs $\hat z_i$ with
-robot confidence $c_i$; queried upstream outputs trigger downstream
-recomputation. At decision step $t$, the observable state $s_t$ contains these
-outputs, confidences, costs, graph, task status, and a pool $\mathcal U_t$ of
-unaudited human-response records. A record stores the module, its immutable
-input snapshot, answer, and acquisition time. One simulated human has hidden
-correctness probability $\rho_t$, constant within a task. Shared reliability is the minimum scope;
-module-specific reliability is optional.
+\subsection*{Observations and transitions}
+The robot observes dependency graph $G$, module outputs and confidences
+$c_i$, prices, remaining steps, and saved human responses. A record contains
+the module, answer, input snapshot and acquisition task. The evaluator
+alone sees true reliability $\rho_k$ (constant within task $k$), change
+times, true execution outcomes and correctness before it is observed.
 
-The policy may choose $\Execute$ (execute the current policy output),
-$\Query_i$ (pay $q_{i,t}>0$ for a correction), or $\Audit_j$ (pay $v_j>0$ to
-verify record $j\in\mathcal U_t$). Audits become eligible only after the
-record's task has ended. They return $y_j=1$ if that answer was correct for
-its saved inputs and $0$ otherwise, once per record. They cannot repair a
-completed task. In a Boolean module, correctness may reveal its old correct
-value; all methods receive this same information. The ideal verifier is a
-simulation assumption.
+\textbf{Execute} returns success or failure against the all-correct graph
+output. The policy treats the true action and module internals as opaque.
+\textbf{Query} asks about one module at its current inputs, with Boolean
+noise. Descendants recompute topologically. Each module uses majority
+answers matching its exact inputs, with confidence
+$[1+((1-c)/c)^m]^{-1}$, where $c$ is assumed human reliability and $m$ the
+vote margin. Otherwise it uses its robot output and confidence. In $A\to B$,
+changing $A$ may deactivate $B$'s old correction; the correction can return
+if the inputs recur, and its original record stays auditable. Under
+conditional independence and calibration, the product of active
+confidences estimates the all-correct event in all-AND graphs. The real
+task may also succeed when errors cancel. Rollouts model the all-correct
+event as a conservative surrogate.
 
-The environment alone knows true reliability, response correctness, hidden
-module outcomes, and change times. The policy observes human answers after
-queries, correctness labels only after audits, and task success after
-execution. A task outcome is \emph{not} a correctness label. Tests check that
-decisions do not change with the hidden reliability schedule. The action is one
-bit, so a failed execution reveals the correct one; policies treat actions and
-modules as black boxes. An empty eligible pool makes Audit unavailable. Every query and audit consumes cost and decision budget.
+\textbf{Audit} buys an ideal verifier's correctness label for a past reply
+under its saved inputs, once. An eligible record is drawn uniformly among
+unaudited responses acquired during the previous five tasks; the policy
+controls timing. Current-task records are ineligible and an empty pool
+disables audit. Past labels cannot alter completed tasks.
 
-\subsection*{Reliability belief and cost objective}
-For stationary reliability, use $b_t(\rho)=\operatorname{Beta}(\alpha_t,\beta_t)$.
-An audited response updates
-\begin{equation}
-\alpha_{t+1}=\alpha_t+y_j,\qquad
-\beta_{t+1}=\beta_t+1-y_j,\qquad
-\bar\rho_t=\frac{\alpha_t}{\alpha_t+\beta_t}.
-\end{equation}
-Only audit labels update $b_t$; unaudited answers, agreement with robot
-outputs, and task outcomes are excluded for every method. For stationary
-$\rho$ this is the exact posterior given the labels if the audited record is
-chosen independently of its correctness. Recent-first selection is not: it
-favors the answer just before a success (pilot: audited labels right in 99\%
-of cases at $\rho=0.9$, 74\% at 0.6). An audit therefore draws uniformly
-among unaudited answers of the last five tasks (bias below 0.04); the policy
-decides whether to audit, not which answer. For drift, labels acquired in the
-last $W$ tasks are recounted, an approximation rather than exact inference.
+\subsection*{Reliability belief and cost}
+Only audit labels update $\operatorname{Beta}(\alpha_0+\sum y,
+\beta_0+\sum(1-y))$. Unaudited answers, robot agreement and task
+outcomes carry potential indirect evidence but do not update the counts.
+This is a label posterior under stationary independent Bernoulli
+correctness and ignorable selection. Acquisition-time windowing under drift
+is approximate. Recent-first auditing overrepresented correct replies
+(99\% at true $.90$, 74\% at $.60$); uniform recent selection reduced the
+observed gap below four percentage points. Adaptive schedules can still
+select different contexts or regimes, so the evaluator reports that gap.
 
-Across a finite stream of tasks with bounded recovery attempts, minimize
-the proposed objective
-\begin{equation}
-J(\pi)=\E_\pi\!\left[\sum_{t=1}^{T}
-\left(\lambda_f F_t+\lambda_T T_t+q_{i,t}\ind\{a_t=\Query_i\}
-+v_j\ind\{a_t=\Audit_j\}\right)\right],
-\end{equation}
-where $F_t=1$ for a failed execution and $T_t=1$ when a task hits its step cap
-unsolved; both are charged. Query and audit terms apply only to their selected
-index. We fix $\lambda_f=1$, $\lambda_T=10$ (sensitivity: 5, 20) and episode
-budgets before testing. This is our formulation, not the source
-paper's original objective. Reliability learning persists across tasks;
-task-specific corrections and caches do not.
-
-\subsection*{Bounded value-of-information approximation}
-We will use a small rollout planner, not an exact POMDP solver. For each
-available action, estimate its immediate cost and the cost of completing the
-current task plus one subsequent task under a fixed reference recovery policy:
-\begin{equation}
-\widehat Q(s,b,a)=c(s,b,a)+
-\E_{o\sim\hat p(\cdot\mid s,b,a)}
-\left[\widehat V^{\mathrm{ref}}_{H}(s',\tau(b,a,o))\right],\quad
-a^*=\arg\min_a\widehat Q(s,b,a).
-\end{equation}
-Here $H$ bounds the remaining rollout decisions and $\tau$ performs only
-permitted belief updates. Synthetic outcomes are sampled from the policy's
-model using robot confidences and the reliability belief, never hidden truth.
-Each rollout shares one sampled reliability across its hypothetical human
-responses; short-horizon stationarity is an approximation. The reference policy
-is recomputed after a hypothetical audit,
-so information can change later query decisions. An audit is worthwhile only
-if this expected reduction exceeds its verification cost. Information gain
-alone is not the objective. Query benefit is evaluated by propagating the
-candidate correction through $G$, rather than ranking modules by confidence
-alone. We will bound graph size and rollout samples, and report sensitivity
-and decision latency. Model mismatch and confidence calibration remain risks.
-
-\section{Experimental Design}
-\textbf{Implementation.} We build on the public, BSD-3-licensed
-\href{https://github.com/empriselab/modular-query}{\texttt{modular-query}}
-simulator~\cite{modular}, pinned to commit \texttt{f787f44} of its
-\texttt{feature/noisy-experts} branch, the only branch that simulates noisy experts.
-The code exposes module outputs/confidences, expert-query costs,
-query strategies, and pre/post-query information. We added the audit pool,
-hidden reliability schedules, beliefs, and B0--B2, with tests; the rollout
-controller remains. With the unmodified code, we reproduced
-Fig.~11 of App.~F.6; every non-timing value matches the published plot. In this code, one parameter sets both the expert's
-accuracy and the confidence policies assign to its answers, so F.6 never tests
-a misspecified fixed value, and all trials reuse one expert-noise sequence. We
-separated the two and redraw the noise per task. Pilots showed that asking
-again never raises an answer's confidence, so values below about 0.8 are
-unusable: the workload-aware strategy (\texttt{balanced-2}) stops after one
-answer, and query-until-confident (\texttt{conservative}) re-asks until the
-step cap. We thus combine repeated answers to the same inputs by majority
-(confidence $1/(1+((1-c)/c)^m)$ at margin $m$) and let workload-aware querying
-skip unworthy queries. MIP (external solver) is not a prerequisite.
-
-\textbf{Scenarios.} Mandatory: 10-module all-AND graphs from the source
-generator (edge probability 0.3, three failing modules, module confidences
-1.0/0.1) in 60-task streams: stationary 0.9 and 0.7; drops 0.9 to 0.7 and 0.9
-to 0.6 and a rise 0.7 to 0.9 before task 30; drift 0.9 to 0.6 over tasks
-20--40. Costs $q\in\{0.16,0.32\}$ and $v\in\{0.08,0.32\}$ vary independently;
-a task allows 40 decisions and 3 audits. 5-module, OR, and mixed graphs are
-optional. As in the source, two wrong answers can cancel.
-
-\textbf{Baselines and fairness.} The main strategy is query-until-confident with
-combined answers; workload-aware querying, nearly insensitive to
-$c_{\text{expert}}$ in pilots, is a control where learning should not matter.
-B0 fixes $c_{\text{expert}}$: tuned once on development streams pooled over
-scenarios, also above and below the truth and under the released mechanism.
-It cannot use labels, so it neither audits nor pays for audits. B1
-(stationary) and B2 (windowed) plug in a Beta posterior mean whose prior mean
-is tuned B0's value, with audits at each task start; prior strength, audit
-count, and window are tuned; H2 also uses an adaptive B2. B3 is our rollout
-policy. The oracle and the best fixed value per scenario are
-information-privileged diagnostics. End-to-end runs let each method buy its
-own audits. Controlled runs replay one collector's labels (tuned-B0 queries,
-fixed schedule) to every method at the same tasks, isolating the decision rule.
-Contrasts separate learning (B1/B0), recency (B2/B1; windowed/stationary B3),
-audit timing (adaptive/fixed B3), and planning (B3/plug-in).
-
-\textbf{Analysis.} Primary metric: cumulative failure/timeout+query+audit cost.
-Also report success, query/audit counts, querying workload, verification cost,
-reliability estimation error, post-change recovery time, and CPU latency.
-Hidden truth is used only for evaluation. Tuning and pilots use development
-seeds; the test split runs once, with 20 master seeds. Per-seed mean costs are
-resampled by master seed (paired 95\% cluster bootstrap). Report effect sizes and negative results, not just significance.
-Pilots locate a failure of plug-in learning: query-until-confident stops at
-estimated success 0.5 whatever the costs, so a lower, correct belief asks more.
-In a development pilot ($q=0.32$, $v=0.16$), B1 was never significantly cheaper
-than tuned B0, and B2's faster tracking after a drop to 0.6 cost 0.46 more per
-task [0.21, 0.73]. We thus expect H1 mainly against misspecified values and
-H3's gains where plug-ins over-ask. H2 is tested in two rules: windowed against
-stationary B3 (the drift-adaptation ablation), and B2 against B1.
+At task $k$, $F_k$ is the number of failed executions, $T_k$ is a timeout
+indicator, and $a_{kd}$ is the action at step $d$:
+\[
+J=\mathbb E\sum_k\!\left[F_k+10T_k+
+ \sum_d\big(q_i\ind\{a_{kd}=\Query_i\}+v\ind\{a_{kd}=\Audit\}\big)\right].
+\]
+Each action consumes one step. A failed execution at the cap can incur both
+charges. Timeout sensitivity uses 5 and 20; CPU time is reported separately.
 
 \newpage
-\section{Expected Contributions and Limitations}
-The expected contribution is a tested, dependency-aware assistance policy
-that explicitly prices the information needed to learn human reliability.
-Its value must survive comparison with an adaptive posterior-mean baseline
-using comparable feedback and computation. We do not promise numerical gains,
-global novelty, regret bounds, or safety guarantees. Audits may not repay
-their cost under stationary reliability, cheap queries, expensive verification,
-short task streams, or when uncertainty does not change the best action.
-Unknown contextual bias, sparse audits, and model mismatch may prevent useful
-reliability learning. Simulation results cannot establish real human fatigue,
-physical manipulation performance, or deployment readiness.
+\section{Rollout and Evaluation Design}
+B3 minimizes immediate cost plus mean simulated continuation cost. It
+compares Execute, eligible Audit and up to three queries ranked by price
+and one-step confidence gain. The default draws 16 samples and covers
+the current task and one subsequent task, with up to eight simulated
+decisions per task and a priced residual at truncation. A cost-aware
+one-step reference chooses continuation actions and can buy a fixed
+audit in the future task. This exposes future verification opportunities
+from current queries even when the initial pool is empty. Independent
+planner seeds generate a bank of future graphs. The short horizon bounds
+runtime and can undervalue delayed evidence.
 
-\textbf{Minimum result and fallback.} The minimum research result is a
-reproducible cost--success comparison against B0--B2, including VOI and drift
-ablations and uncertainty intervals. If full three-action planning is too
-costly, retain a fixed budgeted audit schedule and use an uncertainty-aware
-short rollout to select human queries. This still changes the decision rule
-beyond a posterior-mean substitution; it must be compared with B2 on the same
-audits. If neither rule has measurable decision value, report its failure
-conditions rather than claiming improvement.
+A rollout samples opaque Boolean targets using public confidences or
+matching human votes and propagates changes through the DAG. Query
+answers use sampled reliability and retain their simulated correctness at
+acquisition. A hypothetical audit mirrors the real uniform draw and
+reuses stored hypothetical labels when available. For observed old
+records the stationary model uses the trajectory draw; the windowed model
+samples an acquisition-time Beta predictive from visible labels acquired
+no later than the old record's task within the window. It can miss abrupt
+transitions. No rollout accesses evaluator labels or change points.
 
-\section{Work Plan and Team Responsibilities}
-The work is CPU-oriented Python simulation. Graph sizes and rollout samples
-will be restricted before adding optional module-specific reliability or
-complex graph families. Early milestones protect the eight-week schedule.
+\textbf{Development results.} At $q=.16$, $v=.08$ (five nodes, three seeds,
+12 tasks), adaptive minus fixed cost was $+.82/+.87$ in stationary/drop
+conditions. One task of lookahead including the current task gave
+$-2.27/+2.75$; four total tasks gave $-.25/-.43$. Prior strength 2 instead
+of 10 gave $+.91/-2.09$. These are development pilots. At 10 nodes,
+adaptive/fixed mean CPU times were 0.49--0.54 and 0.35--0.46 s/task.
+C7 projects to about 7--8 CPU-hours across 28,800 tasks per arm.
+
+\textbf{Baselines.} B0--B2 share GraphQuery and Query-Until-Confident with
+combined answers; Workload-Aware is a supplementary control. B0 is
+tuned across $\{1,.9,.8,.7,.6\}$ and buys no audits. B1 and B2 use
+stationary and windowed posterior means, respectively, and a shared fixed
+audit schedule. Prior means start at tuned B0 (cap .99 for a proper Beta
+prior); tune strength $\{2,10\}$, audits/task $\{1,2,3\}$ and window
+$\{5,10,20\}$. H2 also includes a strength-2, $W=10$ B2. The true-reliability
+oracle and per-scenario best fixed values are privileged diagnostics.
+End-to-end methods generate and pay for their own audits. In controlled
+runs, one tuned-B0 collector with a fixed audit schedule supplies identical
+timestamped labels; its audit costs are reported separately.
+
+\textbf{Benchmark.} Required: 10-node source all-AND DAGs
+(edge probability .3, three failing modules, confidences $1/.1$),
+60-task streams, 40 decisions and at most three audits per task.
+Test stationary $.90$ and $.70$; abrupt drops $.90\to .70$ and
+$.90\to .60$ and a rise $.70\to .90$ before zero-based task 30;
+gradual drift $.90\to .60$ over tasks 20--40. Cross
+$q\in\{.16,.32\}$ with $v\in\{.08,.32\}$. Five-node, OR/mixed graphs
+and module-specific reliability are optional. Code pins upstream
+\texttt{f787f44} and team baseline \texttt{5b57938}; logs record generator
+seed 406, development tuning seeds 0--9 and the 20 paired test master seeds.
+
+\newpage
+\section{Hypotheses, Analysis, and Responsibilities}
+Report cost and success together, plus queries, audits, failed executions,
+timeouts, reliability error and CPU time. Average within master seed and
+resample paired master seeds (10,000 draws, 95\% intervals). Tune only on
+development and freeze before test. Report small effects explicitly,
+including differences below .5 when they reflect meaningful audit savings.
 
 \begin{center}
 \small
-\begin{tabularx}{\textwidth}{@{}p{3.0cm}Y@{}}
+\begin{tabularx}{\textwidth}{@{}p{2.1cm}Y@{}}
 \toprule
-\textbf{Member} & \textbf{Primary responsibilities}\\
+\textbf{Owner} & \textbf{Core experiment and decision criterion}\\
 \midrule
-İbrahim Bancar & Formulation, VOI policy, graph-aware decisions, integration,
-mathematical analysis, proposal/presentation coordination.\\
-Furkan Kırteke & Repository setup and reproduction, synthetic expert,
-Bayesian/windowed estimation, audit interface, unit tests.\\
-Alperen Sağlam & Baselines, experiment automation, metrics, sensitivity and
-ablation studies, statistical analysis, plots and interpretation.\\
+H1 \; Furkan & Compare B1 with tuned and misspecified B0 end to end.
+Support requires a negative paired cost interval against a misspecified B0
+within .20 of true reliability in a prespecified regime, and no clear excess
+against tuned B0 beyond audit spend. Consistent excess cost weighs against H1.\\
+H2 \; Alperen & Compare windowed and stationary B3 on identical labels
+(C6); B2 versus B1 is a plug-in check. Support requires a negative
+post-change interval in a prespecified direction and no material
+stationary cost penalty above .5/task. Clear post-change cost increases
+weigh against H2; report changes separately by direction.\\
+H3 \; \.{I}brahim & Compare adaptive and fixed audit timing under the
+same belief, planner, prices and caps (C7). Support requires a negative
+cost interval in a prespecified regime without a detected success loss.
+Positive cost intervals or a detected success loss weigh against H3.
+C8 compares rollout with plug-in recovery on shared labels; C9 isolates
+sampling versus using the posterior mean in the same rollout.\\
 \bottomrule
 \end{tabularx}
 \end{center}
-All members will share literature review, design discussions, debugging,
-proposal revisions, and the final presentation.
-In the schedule, I, F, and A denote İbrahim, Furkan, and Alperen.
 
-\begin{center}
-\small
-\begin{tabularx}{\textwidth}{@{}p{0.95cm}Yp{2.60cm}@{}}
-\toprule
-\textbf{Week} & \textbf{Milestone and tangible output} & \textbf{Lead/support}\\
-\midrule
-1 & Pin repository; run a small original/noisy-expert comparison; baseline logs
-and observation contract. & F/A\\
-2 & Validate Bayesian estimator and hidden reliability schedules; tests and
-stationary/drift diagnostic plots. & F/I\\
-3 & Add paid audits and B1--B2; feedback-leakage tests and cost accounting. & F/A\\
-4 & Implement bounded VOI; paired pilot and runtime report; freeze scope or
-activate fallback. & I/all\\
-5 & Freeze evaluation settings; run core cost/reliability scenarios; raw logs
-and primary comparisons. & A/all\\
-6 & Run VOI/adaptation ablations and held-out graph tests; uncertainty plots. & A/I\\
-7 & Analyze failures and sensitivity; clean reproducibility scripts and draft report. & All\\
-8 & Finalize report, contribution records, and presentation; rehearse before
-December 30, 2026. & All\\
-\bottomrule
-\end{tabularx}
-\end{center}
-After the week-4 pilot, proceed only if costs are correctly charged, policies
-cannot access hidden truth, and the proposed rule yields distinct, interpretable
-decisions within the runtime budget. Reproduction failures trigger a documented
-non-MIP baseline subset, not an unsupported claim of full reproduction.
+Each owner designs, runs and analyzes the listed experiment. Furkan owns
+the simulator and reference reproduction, Alperen the baselines and
+evaluation protocol, and \.{I}brahim the rollout and cost model. All members
+review the formulation, observation boundary, hypotheses and controlled
+comparisons and rehearse their justification for the December 30 presentation.
+Before the held-out run, Furkan verifies the source and simulator fixtures,
+Alperen freezes the paired seeds and checks the cost ledger, and
+\.{I}brahim verifies that the rollout chooses differently after a useful
+hypothetical audit and records its CPU budget. The final report will pair
+cost and success results, show negative findings, and record any omitted
+scenarios.
+An interval spanning zero is reported as inconclusive for the relevant cost
+contrast. Simulation results do not establish physical deployment performance.
+
+\textbf{Fallback.} Keep adaptive audit in the core comparison. If CPU costs
+are excessive, first reduce the query shortlist, sample count, or simulated
+step prefix on development data, before freezing a smaller scope. Preserve
+C7 in stationary and abrupt-drop conditions; disclose omitted cells.
+If only fixed auditing is feasible, narrow the claim to query/execute
+planning and report H3 as unevaluated. The held-out evaluation is separate
+from the preliminary results above.
 
 \clearpage
 \begin{thebibliography}{9}
@@ -335,5 +277,22 @@ P. Hemmer, L. Thede, M. Vössing, J. Jakubik, and N. Kühl,
 \emph{Proceedings of the AAAI Conference on Artificial Intelligence},
 vol. 37, no. 5, pp. 6002--6011, 2023.
 \href{https://doi.org/10.1609/aaai.v37i5.25742}{doi:10.1609/aaai.v37i5.25742}.
+
+\bibitem{yan}
+Y. Yan, R. Rosales, G. Fung, and J. G. Dy,
+\emph{Active Learning from Crowds}, ICML, 2011.
+\url{https://mlanthology.org/icml/2011/yan2011icml-active/}.
+
+\bibitem{beck}
+N. Beck, K. Killamsetty, S. Kothawade, and R. Iyer,
+\emph{Beyond Active Learning: Leveraging the Full Potential of Human Interaction
+via Auto-Labeling, Human Correction, and Human Verification}, WACV, 2024.
+\url{https://openaccess.thecvf.com/content/WACV2024/html/Beck_Beyond_Active_Learning_Leveraging_the_Full_Potential_of_Human_Interaction_WACV_2024_paper.html}.
+
+\bibitem{huan}
+X. Huan and Y. M. Marzouk,
+\emph{Sequential Bayesian Optimal Experimental Design via Approximate
+Dynamic Programming}, arXiv:1604.08320, 2016.
+\url{https://arxiv.org/abs/1604.08320}.
 \end{thebibliography}
 \end{document}

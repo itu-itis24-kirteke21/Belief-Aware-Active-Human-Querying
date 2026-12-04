@@ -29,7 +29,6 @@ from modular_query.query_strategies.binary_tree_query import BinaryTreeQueryStra
 from modular_query.query_strategies.brute_force import BruteForceQueryStrategy
 from modular_query.query_strategies.confidence_query import ConfidenceQueryStrategy
 from modular_query.query_strategies.graph_query import GraphQueryStrategy
-from modular_query.query_strategies.mip import MIPQueryStrategy
 from modular_query.query_strategies.never_query import NeverQueryStrategy
 from modular_query.query_strategies.topo_query import TopoQueryStrategy
 from modular_query.utils import (
@@ -228,6 +227,8 @@ def run_experiment(
         # ),
     }
     if not disable_mip:
+        from modular_query.query_strategies.mip import MIPQueryStrategy
+
         strategies["MIP"] = MIPQueryStrategy(correct_answer_cost, incorrect_answer_cost)
 
         # Store timing info for MIP query.

@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from experiments.baselines import Baseline, Belief, ReplayedAudits
+from experiments.rollout_state import Controller
 from experiments.task_runner import TIMEOUT_PENALTY, make_task_graph, run_task
 from experiments.task_stream import (
     AuditResult,
@@ -139,6 +140,7 @@ def run_stream(
     master_seed: int,
     stream_index: int = 0,
     replay: ReplayedAudits | None = None,
+    controller: Controller | None = None,
 ) -> StreamRun:
     """Run one method on one stream.
 
@@ -192,8 +194,10 @@ def run_stream(
             combine_answers=settings.combine_answers,
             skip_unworthy_queries=settings.skip_unworthy_queries,
             stream=stream,
-            auditor=auditor,
+            auditor=auditor if controller is None else None,
             belief=tracked,
+            controller=controller,
+            timeout_penalty=settings.timeout_penalty,
         )
         assumed = tracked.values
         cpu_s = time.process_time() - start

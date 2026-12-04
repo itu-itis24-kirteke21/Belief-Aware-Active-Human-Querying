@@ -18,6 +18,13 @@ from typing import Callable
 
 import numpy as np
 
+from experiments.rollout_state import (
+    AUDIT,
+    EXECUTE,
+    Controller,
+    GraphView,
+    PlanningView,
+)
 from experiments.run_experiment import (
     ConservativeTerminationCondition,
     DummyTerminationCondition,
@@ -147,6 +154,8 @@ def run_task(
     stream: TaskStream | None = None,
     auditor: Callable[[StreamView], bool] | None = None,
     belief: Callable[[StreamView], float] | None = None,
+    controller: Controller | None = None,
+    timeout_penalty: float = TIMEOUT_PENALTY,
 ) -> TaskOutcome:
     """Run one task until success or until the horizon is reached.
 
@@ -167,6 +176,14 @@ def run_task(
     set to belief(view). B1 and B2 (experiments/baselines.py) use it; B0
     keeps the graph's fixed value.
     """
+    if controller is not None and (
+        stream is None or auditor is not None or not combine_answers
+    ):
+        raise ValueError(
+            "A controller needs a stream, combined answers and sole control of auditing."
+        )
+    if controller is not None and stream is not None and stream.selection != "uniform":
+        raise ValueError("The rollout controller requires uniform audit selection.")
     if auditor is not None and stream is None:
         raise ValueError("An auditor needs a stream.")
     if belief is not None and stream is None:
@@ -246,17 +263,67 @@ def run_task(
                 stream.view(timesteps, horizon)
             )
 
+    def planned_task() -> None:
+        nonlocal n_audits, audit_cost, timesteps
+        assert controller is not None and stream is not None
+        graph_view = GraphView.observe(module_graph)
+        failed_since_query = False
+        while timesteps < horizon and not correct:
+            view = stream.view(timesteps, horizon)
+            if belief is not None:
+                module_graph.expert_query_confidence = belief(view)
+            action, outputs, _ = policy.forward_pass_only(state)
+            chosen = controller(
+                PlanningView(
+                    graph_view,
+                    tuple(bool(outputs[m]) for m in module_graph.topo_order),
+                    view,
+                    stream.num_tasks - view.task - 1,
+                    stream.audit_cost,
+                    stream.recent_tasks,
+                    stream.max_audits_per_task,
+                    timeout_penalty,
+                    failed_since_query,
+                )
+            )
+            if chosen == AUDIT:
+                result = stream.audit()
+                audit_cost += stream.audit_cost
+                n_audits += 1
+                timesteps += 1
+                decisions.append(f"A:{result.record.record_id}")
+            elif chosen == EXECUTE:
+                execute(action)
+                failed_since_query = not correct
+            elif (
+                chosen.kind == "query"
+                and chosen.module is not None
+                and 0 < chosen.module < len(graph_view.names)
+            ):
+                name = graph_view.names[chosen.module]
+                _, _, cost = module_graph.compute_values(
+                    {name},
+                    policy.expert_values_cache,
+                    expert_answer_history=policy.expert_answer_history,
+                )
+                record_query(cost, True, name_to_module[name])
+                failed_since_query = False
+            else:
+                raise ValueError(f"Unavailable controller action: {chosen}")
+
     # The stream starts recording after the noise-free ground-truth pass.
     if stream is not None:
         stream.start_task(module_graph)
     try:
-        if variant == "greedy":
+        if controller is not None:
+            planned_task()
+        elif variant == "greedy":
             offer_audits()
             if timesteps < horizon:
                 action, _, _ = policy.forward_pass_only(state)
                 execute(action)
 
-        while timesteps < horizon and not correct:
+        while controller is None and timesteps < horizon and not correct:
             offer_audits()
             if timesteps >= horizon:
                 break

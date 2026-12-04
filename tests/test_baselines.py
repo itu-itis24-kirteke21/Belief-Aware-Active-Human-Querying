@@ -322,6 +322,7 @@ def _stream_with_answers(
     for task, n in enumerate(answers_per_task):
         graph = make_task_graph(np.random.default_rng([14, task]))
         graph.root.set_state(True)  # type: ignore[attr-defined]
+        graph.reset_expert_value_rng(np.random.default_rng([15, task]))
         stream.start_task(graph)
         for _ in range(n):
             graph.compute_values({"module_1"}, {})
