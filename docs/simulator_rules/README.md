@@ -5,8 +5,8 @@ sees, and what is charged. Each rule comes from one of three places:
 
 - the released code (*source*);
 - `proposal/Proposal.tex` (*proposal*);
-- new for step 02, in D16-D18 of `docs/DECISIONS.md` (*new*). D17 is agreed
-  with Furkan; D16 and D18 are still proposed.
+- new for step 02, decided in D16-D18 of `docs/DECISIONS.md` (*new*). The
+  proposal reflects them since D19.
 
 Step 02 is done by Furkan and reviewed by İbrahim.
 
@@ -191,9 +191,8 @@ In code, this is `TaskOutcome.cost(λ_T)`. Execution failures cost 1, as in
 the source. λ_T = 10, with 5 and 20 as a sensitivity check (D17).
 
 When the cap is reached by a failed execution, both the failure and λ_T are
-charged (V7). The proposal says a timeout "replaces, rather than duplicates,
-a final failure penalty"; read per step, this says the opposite. D17 gives
-the reasons for our choice and suggests a clearer sentence.
+charged (V7). The proposal's objective (Eq. 2) has a separate timeout term
+for this (D17, D19).
 
 ## What policies must not exploit (D18)
 

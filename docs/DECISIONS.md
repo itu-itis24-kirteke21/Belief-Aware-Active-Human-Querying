@@ -211,7 +211,8 @@ Replaces D14.
     windowed belief counts audited records by this time, not by audit time.
   - With combined answers, a descendant's answer stops applying when its
     inputs change, not when an upstream module is asked.
-- **Status:** proposed. Furkan does step 02; İbrahim reviews.
+- **Status:** decided. Furkan did step 02; Furkan relayed the team's review on
+  2026-12-04.
 - **Why:** The roadmap asks step 02 to fix these points, and the proposal
   leaves them open.
 - **Evidence:** `docs/simulator_rules/README.md`; validation scenarios V1-V12
@@ -225,8 +226,8 @@ Sets the value that D9 left to step 02.
   - Each failed execution costs 1. A task that reaches the step cap without
     success also pays λ_T, even when its last step was a failed execution.
   - λ_T = 10 in the main runs, with 5 and 20 as a sensitivity check.
-- **Status:** agreed (pending team). Furkan accepted on 2026-12-04; İbrahim
-  reviews.
+- **Status:** decided. Furkan accepted on 2026-12-04 and relayed the team's
+  review the same day.
 - **Why:**
   - The proposal says a timeout "replaces, rather than duplicates, a final
     failure penalty". Read per step, a timed-out task would pay 1 less when
@@ -237,8 +238,7 @@ Sets the value that D9 left to step 02.
     D14 holds under it.
   - The value is a cost-regime choice, like q and v. The sensitivity check
     shows whether conclusions depend on it.
-- **Follow-up:** after İbrahim's review, reword the proposal sentence, for
-  example to "a timeout adds λ_T to the failures already charged".
+- **Follow-up:** reword the proposal sentence. Done in D19.
 - **Evidence:** `docs/simulator_rules/README.md`, "Costs and timeout"; V7.
 
 ## D18. What policies may use (2026-12-04)
@@ -256,7 +256,7 @@ Sets the value that D9 left to step 02.
     - use gate types.
   - Execution outcomes are not used as reliability labels.
   - Every new policy, including B1-B3, must pass V8 and V9.
-- **Status:** proposed.
+- **Status:** decided. Furkan relayed the team's review on 2026-12-04.
 - **Why:** In the all-AND graphs the correct action is always True (500 of
   500 generated graphs), and the action is one bit. A failed execution
   therefore reveals the correct action. Likewise, the human's answer is the
@@ -265,3 +265,24 @@ Sets the value that D9 left to step 02.
 - **Evidence:** `docs/simulator_rules/README.md`, "What policies must not
   exploit". V8 fails for a policy that copies the hidden reliability into its
   assumed confidence.
+
+## D19. Proposal updated with the step 02 results (2026-12-04)
+
+- **Decision:** The proposal now states:
+  - reliability is constant within a task (D16);
+  - the objective has a separate timeout term λ_T T_t, charged together with
+    a failed execution at the cap, with λ_f = 1 and λ_T = 10 (sensitivity: 5,
+    20). This replaces the sentence "a timeout replaces, rather than
+    duplicates, a final failure penalty" (D17);
+  - policies treat actions and modules as black boxes, and tests check that
+    decisions do not change with the hidden schedule (D18);
+  - the audit pool and hidden reliability schedules are implemented and
+    tested; belief updates and the rollout controller remain.
+- **Space:** The PDF stays at 5 pages. To make room, two sentences were cut:
+  - "Reliability schedules are hidden from policies", already stated in the
+    information model;
+  - "not a verified repository feature", which no longer holds now that our
+    code has audits.
+- **Status:** decided. Furkan asked for the update after the team's review.
+- **Evidence:** `proposal/Proposal.tex`, Proposed Method and Experimental
+  Design.

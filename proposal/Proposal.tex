@@ -87,7 +87,7 @@ recomputation. At decision step $t$, the observable state $s_t$ contains these
 outputs, confidences, costs, graph, task status, and a pool $\mathcal U_t$ of
 unaudited human-response records. A record stores the module, its immutable
 input snapshot, answer, and acquisition time. One simulated human has hidden
-correctness probability $\rho_t$. Shared reliability is the minimum scope;
+correctness probability $\rho_t$, constant within a task. Shared reliability is the minimum scope;
 module-specific reliability is optional.
 
 The policy may choose $\Execute$ (execute the current policy output),
@@ -96,16 +96,16 @@ verify record $j\in\mathcal U_t$). Audits become eligible only after the
 record's task has ended. They return $y_j=1$ if that answer was correct for
 its saved inputs and $0$ otherwise, once per record. They cannot repair a
 completed task. In a Boolean module, correctness may reveal its old correct
-value; all methods receive this same information. An ideal paid verifier is
-an explicit simulation assumption, not a verified repository feature.
+value; all methods receive this same information. The ideal verifier is a
+simulation assumption.
 
 The environment alone knows true reliability, response correctness, hidden
 module outcomes, and change times. The policy observes human answers after
 queries, correctness labels only after audits, and task success after
-execution. A task outcome is \emph{not} treated as a correctness label for
-every module. We will separate policy observations from evaluator-only
-variables and test this interface for leakage. An empty eligible pool makes
-Audit unavailable. Every query and audit consumes cost and decision budget.
+execution. A task outcome is \emph{not} a correctness label. Tests check that
+decisions do not change with the hidden reliability schedule. The action is one
+bit, so a failed execution reveals the correct one; policies treat actions and
+modules as black boxes. An empty eligible pool makes Audit unavailable. Every query and audit consumes cost and decision budget.
 
 \subsection*{Reliability belief and cost objective}
 For stationary reliability, use $b_t(\rho)=\operatorname{Beta}(\alpha_t,\beta_t)$.
@@ -127,13 +127,13 @@ Across a finite stream of tasks with bounded recovery attempts, minimize
 the proposed objective
 \begin{equation}
 J(\pi)=\E_\pi\!\left[\sum_{t=1}^{T}
-\left(\lambda_f F_t+q_{i,t}\ind\{a_t=\Query_i\}
+\left(\lambda_f F_t+\lambda_T T_t+q_{i,t}\ind\{a_t=\Query_i\}
 +v_j\ind\{a_t=\Audit_j\}\right)\right],
 \end{equation}
-where $F_t$ is a failed execution or a timeout penalty; a timeout replaces,
-rather than duplicates, a final failure penalty. Query and audit terms apply
-only to their selected index. The failure weight $\lambda_f$ and episode
-budgets are fixed before testing. This is our formulation, not the source
+where $F_t=1$ for a failed execution and $T_t=1$ when a task hits its step cap
+unsolved; both are charged. Query and audit terms apply only to their selected
+index. We fix $\lambda_f=1$, $\lambda_T=10$ (sensitivity: 5, 20) and episode
+budgets before testing. This is our formulation, not the source
 paper's original objective. Reliability learning persists across tasks;
 task-specific corrections and caches do not.
 
@@ -166,8 +166,9 @@ and decision latency. Model mismatch and confidence calibration remain risks.
 simulator~\cite{modular}, pinned to commit \texttt{f787f44} of its
 \texttt{feature/noisy-experts} branch, the only branch that simulates noisy experts.
 The code exposes module outputs/confidences, expert-query costs,
-query strategies, and pre/post-query information. We must add the audit pool,
-hidden time-varying expert process, belief updates, and rollout controller.
+query strategies, and pre/post-query information. We added the audit pool and
+hidden reliability schedules, with tests; belief updates and the rollout
+controller remain.
 The Python 3.11+ code uses NumPy, NetworkX, pandas, plotting tools, and
 AMPL/Pyomo-related dependencies. With the unmodified code, we reproduced
 Fig.~11 of App.~F.6; every non-timing value matches the published plot. In this code, one parameter sets both the expert's
@@ -185,8 +186,7 @@ skip unworthy queries. MIP (external solver) is not a prerequisite.
 graphs if feasible. Test stationary high (0.9--1.0), moderate (0.7--0.8), and
 low (about 0.6) reliability, abrupt degradation, gradual drift, and recovery,
 with changes as large as 0.9 to 0.6.
-Change query and audit costs independently. Reliability schedules are hidden
-from policies. Cap per-task decisions (40 for 10 modules) and audits;
+Change query and audit costs independently. Cap per-task decisions (40 for 10 modules) and audits;
 pre-generate external randomness for paired comparisons. As in the source, two
 wrong answers can cancel.
 
