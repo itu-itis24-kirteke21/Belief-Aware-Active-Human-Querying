@@ -382,9 +382,14 @@ def recovery(tasks: pd.DataFrame) -> pd.DataFrame:
 def summarize_labels(labels: pd.DataFrame) -> pd.DataFrame:
     """Selection bias of audited labels (pilot seeds, methods that audit):
     share right among audited records and among all records, per
-    reliability level; pooled over seeds and scenarios."""
+    reliability level (the drift ramp's levels pooled); pooled over seeds
+    and scenarios."""
     part = labels[(labels["phase"] == "pilot") & (labels["n_records"] > 0)]
-    part = part[part["method"].isin(["B1", "B2", "collector"])]
+    part = part[part["method"].isin(["B1", "B2", "collector"])].copy()
+    levels = {0.6: "0.6", 0.7: "0.7", 0.9: "0.9"}
+    part["reliability"] = [
+        levels.get(round(r, 6), "drift ramp (0.6-0.9)") for r in part["reliability"]
+    ]
     sums = part.groupby(["method", "reliability"])[
         ["n_records", "right_records", "n_audited", "right_audited"]
     ].sum()

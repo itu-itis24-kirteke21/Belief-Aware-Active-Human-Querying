@@ -317,3 +317,86 @@ No other smoke-test numbers were looked at.
 If 3 and 6 hold, plug-in learning does not pay off under this rule, as the
 step 01 pilots suggested. H1 then rests on C2, and H2/H3 need the
 cost-aware B3, as planned in D15.
+
+### Results
+
+The full run took about 2 minutes on 8 cores: 50,400 tuning tasks, then
+28,800 end-to-end and 10,800 controlled tasks. It ran at commit `39c1790`.
+Per-task rows are in `experiments/results/pilot_baselines/` (not tracked;
+rerun the script). The tables and the figure are in this folder.
+
+**Tuned settings** (`chosen.json`, `tuning.csv`): B0 = 0.9; B1 prior mean
+0.9, n0 = 10, k = 1 audit per task; B2 window W = 10.
+
+![Assumed reliability](assumed_reliability.png)
+
+#### Predictions checked
+
+| # | Prediction | Result |
+|---|---|---|
+| 1 | Tuned B0 = 0.9 (tie with 0.8); 0.7 within 0.5 of it; 0.6 and 1.0 clearly worse | Mostly. 0.8 and 0.9 tie exactly (6.151) and the rule picks 0.9. 0.7 is 0.74 worse pooled, not within 0.5. 0.6 (8.75) and 1.0 (14.79) are clearly worse. |
+| 2 | Tuning picks k = 1, n0 = 10 and a short window | Partly. k = 1 and n0 = 10 are picked. The window is 10, not 5, but all three windows are within 0.03 of each other. k matters most: each extra audit per task adds about 0.13. |
+| 3 | C1: B1 never significantly cheaper than tuned B0; about +0.16 at stationary 0.9; between 0 and +1.0 elsewhere | Confirmed. +0.157 at stationary 0.9 (exactly the audit cost: same decisions). +0.09 to +0.14 in the other five scenarios, all intervals above 0. |
+| 4 | C2: B1 cheaper than B0(1.0) by more than 5 in every scenario; cheaper than B0(0.6) where 0.9 dominates | Confirmed. B1 − B0(1.0) ranges from −7.1 to −10.7. B1 also has a lower mean cost than B0(0.6) in every scenario (no interval computed). |
+| 5 | C3: B1 − oracle ≤ 0 after the drop to 0.6 and in the drift | Confirmed. −2.63 [−3.35, −1.97] and −1.56 [−2.05, −1.12]. |
+| 6 | C4/C5: \|B2 − B1\| < 0.5 everywhere; ≤ 0 after the rise, ≥ 0 after the drops | Confirmed in size, and the signs hold only trivially. Differences are within ±0.04 except after the drop to 0.6: +0.39 [−0.07, 0.98] end to end, +0.20 [−0.08, 0.49] controlled. No interval excludes 0. |
+| 7 | Neither belief gets within 0.05 of 0.6; B2 is closer to the truth than B1 after the changes | First part confirmed: no seed recovers after the drops. Second part only after the drops and the drift (B2's error after the change is 0.05-0.07 lower). After the rise, B2 is further off than B1 (0.046 vs 0.030), because it overshoots (see below). |
+| 8 | Audited labels are right more often than all labels, at every level below 1; more so at 0.6-0.7 than at 0.9 | Confirmed, and large: see the next table. |
+| 9 | B1/B2 add less than 10% CPU per task over B0 | Mostly. B1 takes 4-9% more than B0(0.9) in five scenarios and 11% more in drop 0.9 to 0.7. These measurements are noisy, because 8 processes ran at once. All methods take 5-33 ms per task. Most of it is querying, so the cost depends on the number of queries, not on the belief. |
+
+#### Selection bias of recent-first auditing (D26)
+
+`label_selection.csv`, B1, pooled over pilot seeds and scenarios:
+
+| True reliability | Share right, all answers | Share right, audited answers | Bias |
+|---|---|---|---|
+| 0.9 | 0.900 | 0.994 | +0.094 |
+| 0.7 | 0.696 | 0.866 | +0.170 |
+| 0.6 | 0.612 | 0.740 | +0.128 |
+| drift ramp (0.6-0.9) | 0.749 | 0.947 | +0.198 |
+
+All answers are right at the scheduled rate, but the audited ones are not.
+The most recent answer of a task is usually the one just before the
+successful execution, so it is usually right. This makes condition 2 of the
+Beta posterior fail. B1 and B2 *overestimate* reliability: in stationary 0.9
+B1 ends near 0.98, and in stationary 0.7 near 0.87. The figure shows this.
+The collector has the same bias, so the controlled run inherits it.
+
+#### What the pilot says
+
+- **Plug-in learning barely changes decisions here.** Biased labels keep
+  B1's assumed value above 0.794 in 99% of tasks, where it makes the same
+  decisions as B0 at 0.8 or 0.9. B1 therefore costs tuned B0 plus its
+  audits. The pilot cannot tell whether unbiased labels would help a
+  plug-in. The step 01 pilots suggest they would not: under
+  Query-Until-Confident a lower, correct value makes the rule ask more
+  (D14).
+- **H1 in its misspecified form holds already.** B1 is far cheaper than B0
+  at 1.0, and cheaper than B0 at 0.6 and 0.7. Against tuned B0, B1 is
+  slightly worse, by about its audit cost. It does not decide better.
+- **The oracle is not the right reference for cost.** At 0.6, assuming the
+  truth is 2.6 per task more expensive than B1. A rule that ignores costs
+  turns a calibrated belief into over-asking.
+- **H2 for plug-ins is near zero.** B2 tracks drops faster, but its value
+  rarely crosses a decision threshold. The only visible effect is after the
+  drop to 0.6, where tracking *raises* cost (+0.2 to +0.4, not significant).
+  This is the direction D15 expected. After the rise, B2 overshoots to
+  0.95, because the labels of the 0.9 regime are 99% right.
+- **These results are for one cost regime** (q = 0.32, v = 0.16) and for
+  development seeds only. They describe the baselines, not the hypotheses.
+
+#### Consequences for later steps
+
+1. **D26 has to be decided before the main runs.** With recent-first
+   selection, every belief, including B3's, learns a biased reliability.
+   Picking a uniformly random record of the most recent task would remove
+   the "last answer before success" effect. The fix is a small change to
+   `TaskStream.audit` and needs a rerun of this pilot.
+2. **B3 (step 04) should use the full posterior and price queries.** The
+   plug-in rule cannot benefit from learning in this regime. The two places
+   where B3 could gain are not asking too much at low reliability (oracle
+   vs B1 at 0.6) and auditing only when a belief could cross a threshold.
+3. **Cost regimes for step 05.** At q = 0.16, 0.8 and 0.9 make different
+   decisions (see "The common recovery rule"). Including q = 0.16 gives
+   learning a threshold it can cross. Workload-Aware (C10) remains the
+   control.

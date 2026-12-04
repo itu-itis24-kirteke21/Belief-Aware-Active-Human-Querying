@@ -382,3 +382,19 @@ Sets the value that D9 left to step 02.
   among all eligible records in the window.
 - **Status:** open. The development pilot measures the bias
   (`docs/baselines/label_selection.csv`).
+
+## D27. Step 03 pilot results; D26 needs a decision before step 05 (2026-12-04)
+
+- **Result:** Tuned on development seeds: B0 = 0.9; B1 n0 = 10 and one
+  audit per task; B2 window 10. Recent-first audits are biased upward.
+  Audited answers were right in 99% of cases at reliability 0.9, 87% at
+  0.7 and 74% at 0.6, while all answers were right at the scheduled rate.
+  So B1 and B2 overestimate reliability, and their decisions match B0(0.9)
+  in 99% of tasks. B1 − tuned B0 is +0.09 to +0.16 per task (its audit
+  cost); B2 − B1 is within ±0.4 and never significant.
+- **Proposal for D26:** audit a uniformly random record among those of the
+  most recent task that has eligible records. Rerun the step 03 pilot with
+  it before freezing the settings.
+- **Status:** proposed. Alperen, step 03; for the team.
+- **Evidence:** `docs/baselines/README.md`, "Results";
+  `docs/baselines/label_selection.csv`, `comparisons.csv`.
