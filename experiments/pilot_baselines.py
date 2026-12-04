@@ -20,13 +20,19 @@ Run from the repository root:
     python -m experiments.pilot_baselines            # run, summarize, plot
     python -m experiments.pilot_baselines --skip-run # reuse saved runs
     python -m experiments.pilot_baselines --quick    # smoke test
+    python -m experiments.pilot_baselines --selection recent  # D16's rule
+
+The audit selection rule is passed to the worker processes through the
+environment variable PILOT_AUDIT_SELECTION ("uniform", D28, by default).
 """
 
 import argparse
 import dataclasses
 import json
 import multiprocessing as mp
+import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -58,7 +64,11 @@ from experiments.protocol import (
 )
 from experiments.task_stream import linear_drift
 
-SETTINGS = StreamSettings()  # q = 0.32, v = 0.16, audit cap 3, H = 40, λ_T = 10
+# q = 0.32, v = 0.16, audit cap 3, H = 40, λ_T = 10; audit selection D28
+# unless PILOT_AUDIT_SELECTION says otherwise.
+SETTINGS = StreamSettings(
+    audit_selection=os.environ.get("PILOT_AUDIT_SELECTION", "uniform")
+)
 NUM_TASKS = 60
 CHANGE = 30
 SCENARIOS = (
@@ -468,9 +478,26 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-run", action="store_true", help="Reuse saved runs.")
     parser.add_argument("--quick", action="store_true", help="Few tasks; smoke test.")
+    parser.add_argument(
+        "--selection",
+        choices=("uniform", "recent"),
+        default="uniform",
+        help="Audit selection rule (uniform: D28; recent: D16).",
+    )
     args = parser.parse_args()
-    results_dir = RESULTS_DIR / "quick" if args.quick else RESULTS_DIR
-    output_dir = results_dir / "figures" if args.quick else OUTPUT_DIR
+    if args.selection != SETTINGS.audit_selection:
+        # Workers re-import this module, so they read the variable too.
+        os.environ["PILOT_AUDIT_SELECTION"] = args.selection
+        raise SystemExit(
+            subprocess.call(
+                [sys.executable, "-m", "experiments.pilot_baselines", *sys.argv[1:]]
+            )
+        )
+    results_dir = RESULTS_DIR / args.selection
+    output_dir = OUTPUT_DIR if args.selection == "uniform" else OUTPUT_DIR / "recent"
+    if args.quick:
+        results_dir = results_dir / "quick"
+        output_dir = results_dir / "figures"
     if not args.skip_run:
         run_all(results_dir, args.quick)
     summarize_and_plot(results_dir, output_dir)

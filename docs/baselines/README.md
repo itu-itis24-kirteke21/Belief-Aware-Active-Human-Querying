@@ -322,13 +322,15 @@ cost-aware B3, as planned in D15.
 
 The full run took about 2 minutes on 8 cores: 50,400 tuning tasks, then
 28,800 end-to-end and 10,800 controlled tasks. It ran at commit `39c1790`.
-Per-task rows are in `experiments/results/pilot_baselines/` (not tracked;
-rerun the script). The tables and the figure are in this folder.
+Per-task rows are in `experiments/results/pilot_baselines/recent/` (not
+tracked). The tables and the figure are in `recent/`: since D28 this first
+run is the recent-first (D16) variant, reproduced with
+`python -m experiments.pilot_baselines --selection recent`.
 
-**Tuned settings** (`chosen.json`, `tuning.csv`): B0 = 0.9; B1 prior mean
+**Tuned settings** (`recent/chosen.json`, `recent/tuning.csv`): B0 = 0.9; B1 prior mean
 0.9, n0 = 10, k = 1 audit per task; B2 window W = 10.
 
-![Assumed reliability](assumed_reliability.png)
+![Assumed reliability, recent-first](recent/assumed_reliability.png)
 
 #### Predictions checked
 
@@ -346,7 +348,7 @@ rerun the script). The tables and the figure are in this folder.
 
 #### Selection bias of recent-first auditing (D26)
 
-`label_selection.csv`, B1, pooled over pilot seeds and scenarios:
+`recent/label_selection.csv`, B1, pooled over pilot seeds and scenarios:
 
 | True reliability | Share right, all answers | Share right, audited answers | Bias |
 |---|---|---|---|
@@ -400,3 +402,42 @@ The collector has the same bias, so the controlled run inherits it.
    decisions (see "The common recovery rule"). Including q = 0.16 gives
    learning a threshold it can cross. Workload-Aware (C10) remains the
    control.
+
+## Rerun with uniform audit selection (D28)
+
+D28 replaces recent-first selection (D16) by a uniform draw from the
+unaudited records of the last 5 tasks (`TaskStream(selection="uniform")`,
+`StreamSettings.audit_selection`). The draw uses a stream-level generator
+seeded by (406, split, master seed, scenario, stream, 2). It does not
+depend on hidden fields, and V8 is repeated with it
+(`test_b1_b2_pass_v8[uniform-...]`). Within a reliability level, all
+answers are right at the scheduled rate (first run: 0.900 / 0.696 / 0.612).
+A record-level uniform draw is therefore unbiased. Drawing one record per
+task would not be, because short, successful tasks would count as much as
+long ones. Five tasks keep the labels recent enough for B2's window.
+
+Everything else is unchanged: same seeds, tuning grid and pilot. Outputs
+are in this folder. B0 does not audit, so its rows must repeat the first
+run exactly.
+
+### Predictions (recorded before the rerun)
+
+Only one 40-task stream of a unit test was seen under the new rule. There,
+B1 fell from 0.96 to 0.70 within 25 tasks after a drop from 0.95 to 0.6.
+
+1. **Bias.** At 0.6, 0.7 and 0.9, the share of right answers among audited
+   records is within 0.05 of the share among all records.
+2. **Tuning.** B0 = 0.9 again, with identical B0 rows. B1 keeps k = 1. With
+   unbiased labels, a moving belief raises cost (D14), so n0 = 10 is kept.
+3. **Beliefs.** B1's assumed value stays above 0.794 in stationary 0.9. It
+   falls below it in stationary 0.7 and after the drops.
+4. **C1, B1 − tuned B0.** About +0.16 in stationary 0.9. Positive in
+   stationary 0.7: between +0.2 and +0.8, from the tuning table's
+   B0(0.7) − B0(0.9) = +0.44 plus audits. Above +0.5 and significant after
+   the drop to 0.6 and in the drift. Learning the true value makes
+   Query-Until-Confident ask more.
+5. **C4/C5, B2 − B1 after the change.** Positive after the drop to 0.6: B2
+   tracks faster, which costs more under this rule. Within ±0.3 after the
+   rise.
+6. **C3.** B1 − oracle is closer to 0 than in the first run in every
+   scenario: B1 now learns what the oracle knows.

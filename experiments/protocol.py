@@ -45,6 +45,8 @@ SPLITS = {"development": DEVELOPMENT, "test": TEST}
 
 # Purposes within a task's seed.
 _GRAPH, _NOISE = 0, 1
+# Purpose of the stream-level generator that picks audited records.
+_AUDIT_SELECTION = 2
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,8 @@ class StreamSettings:
     query_cost: float = 0.32
     audit_cost: float = 0.16
     max_audits_per_task: int | None = 3
+    audit_selection: str = "uniform"  # D28; "recent" is D16's rule
+    audit_recent_tasks: int = 5
     timeout_penalty: float = TIMEOUT_PENALTY
 
 
@@ -153,6 +157,18 @@ def run_stream(
         scenario.schedule,
         audit_cost=settings.audit_cost,
         max_audits_per_task=settings.max_audits_per_task,
+        selection=settings.audit_selection,
+        recent_tasks=settings.audit_recent_tasks,
+        selection_rng=np.random.default_rng(
+            [
+                PROJECT_SEED,
+                split,
+                master_seed,
+                scenario.index,
+                stream_index,
+                _AUDIT_SELECTION,
+            ]
+        ),
     )
     belief = method.belief if replay is None else replay.belief(method.belief)
     auditor = method.auditor if replay is None else None

@@ -9,8 +9,11 @@ Implements the step 02 rules in ``docs/simulator_rules/README.md``:
   acquisition time). Whether the answer was right is decided when it is
   given and stays hidden until the record is audited.
 - A record can be audited from the task after the one in which it was given,
-  and only once. The most recent eligible record is audited first. An audit
-  returns whether the answer was right for the saved inputs.
+  and only once. An audit returns whether the answer was right for the
+  saved inputs. Which record is audited: with selection="recent" (D16),
+  the most recent eligible record; with selection="uniform" (D28, used by
+  the experiments), a record drawn uniformly from the unaudited records of
+  the last `recent_tasks` tasks.
 
 ``experiments.task_runner.run_task`` runs one task of a stream and charges
 audits. Policies may read only ``StreamView``; the schedule and the hidden
@@ -19,6 +22,8 @@ labels are for evaluation (``TaskStream.evaluator_records``).
 
 from dataclasses import dataclass
 from typing import Any, Sequence
+
+import numpy as np
 
 from modular_query.module_graph import ModuleGraph
 
@@ -104,6 +109,9 @@ class TaskStream:
         reliability: Sequence[float],
         audit_cost: float,
         max_audits_per_task: int | None = None,
+        selection: str = "recent",
+        recent_tasks: int = 5,
+        selection_rng: np.random.Generator | None = None,
     ) -> None:
         """reliability[k] is the hidden probability that an answer given in
         task k is right.
@@ -111,7 +119,20 @@ class TaskStream:
         Each audit costs audit_cost and one decision step of the current
         task; max_audits_per_task (None: no cap besides the step cap)
         limits audits per task.
+
+        selection picks the audited record: "recent" takes the most recent
+        eligible record (D16); "uniform" draws one uniformly, with
+        selection_rng, from the eligible records acquired in the last
+        recent_tasks tasks (D28). Recent-first over-represents the last
+        answer before a successful execution, so its labels are biased
+        upward (docs/baselines/README.md).
         """
+        assert selection in ("recent", "uniform"), selection
+        assert recent_tasks >= 1
+        assert selection == "recent" or selection_rng is not None
+        self.selection = selection
+        self.recent_tasks = recent_tasks
+        self._selection_rng = selection_rng
         assert len(reliability) > 0, "Need at least one task."
         assert all(0.0 <= r <= 1.0 for r in reliability)
         assert audit_cost > 0, "Audits must cost something."
@@ -186,6 +207,14 @@ class TaskStream:
             if r.task < current and r.record_id not in self._audited
         ]
 
+    def audit_pool(self) -> list[AnswerRecord]:
+        """The records the next audit may pick, oldest first."""
+        eligible = self.eligible_records()
+        if self.selection == "recent":
+            return eligible[-1:]
+        first = self._task - self.recent_tasks
+        return [r for r in eligible if r.task >= first]
+
     def can_audit(self) -> bool:
         """Whether Audit is an available action now."""
         if not self.in_task:
@@ -195,16 +224,21 @@ class TaskStream:
             and self._audits_this_task >= self.max_audits_per_task
         ):
             return False
-        return bool(self.eligible_records())
+        return bool(self.audit_pool())
 
     def audit(self) -> AuditResult:
-        """Audit the most recent eligible record.
+        """Audit one record of the pool (see selection).
 
         The caller charges audit_cost and one decision step.
         """
         if not self.can_audit():
             raise RuntimeError("Audit is not available now.")
-        record = self.eligible_records()[-1]
+        pool = self.audit_pool()
+        if self.selection == "recent":
+            record = pool[-1]
+        else:
+            assert self._selection_rng is not None
+            record = pool[int(self._selection_rng.integers(len(pool)))]
         result = AuditResult(record, self._correct[record.record_id], self._task)
         self._audited.add(record.record_id)
         self._audits.append(result)

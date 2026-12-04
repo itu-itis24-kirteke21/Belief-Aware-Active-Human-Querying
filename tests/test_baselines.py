@@ -128,14 +128,22 @@ def test_b1_learns_from_its_audits() -> None:
 
 
 def test_b2_forgets_the_old_regime() -> None:
-    """After a drop from 0.95 to 0.6, B2's window moves its value further
-    toward the new reliability than B1's does."""
+    """After a drop from 0.95 to 0.6 at task 15, B2 (W = 5) counts only
+    labels of answers acquired in the new regime from task 20 on, while B1
+    still counts the old ones; both learn from paid audits."""
     scenario = abrupt(0, "drop", 0.95, 0.6, 15, 40)
-    end = {}
-    for method in (b1(0.9, 2, SCHEDULE), b2(0.9, 2, 5, SCHEDULE)):
-        rows = pd.DataFrame(run_stream(method, scenario, SETTINGS, DEVELOPMENT, 0).rows)
-        end[method.name] = rows["assumed_start"].iloc[-10:].mean()
-    assert end["B2(W=5)"] < end["B1"]
+    window = BetaBelief.from_mean(0.9, 2, window=5)
+    run = run_stream(b2(0.9, 2, 5, SCHEDULE), scenario, SETTINGS, DEVELOPMENT, 0)
+    for task in range(20, 40):
+        view = _view(task, [a for a in run.audits if a.task <= task])
+        counted = window.counted(view)
+        assert counted and all(a.record.task >= 15 for a in counted)
+        assert any(a.record.task < 15 for a in view.audits)
+    b2_end = [r["assumed_start"] for r in run.rows][20:]
+    assert all(
+        value == pytest.approx(window(_view(t, [a for a in run.audits if a.task <= t])))
+        for t, value in zip(range(20, 40), b2_end)
+    )
 
 
 # V8 and V9 for B1 and B2 (D18).
@@ -154,9 +162,16 @@ class _ScriptedDraws:
 
 
 def _run(
-    method_belief: BetaBelief, schedule: Sequence[float]
+    method_belief: BetaBelief, schedule: Sequence[float], selection: str = "recent"
 ) -> tuple[list[TaskOutcome], TaskStream]:
-    stream = TaskStream(schedule, audit_cost=0.16, max_audits_per_task=3)
+    stream = TaskStream(
+        schedule,
+        audit_cost=0.16,
+        max_audits_per_task=3,
+        selection=selection,
+        recent_tasks=2,
+        selection_rng=np.random.default_rng(7),
+    )
     outcomes = []
     for task in range(len(schedule)):
         outcomes.append(
@@ -179,10 +194,11 @@ def _run(
     return outcomes, stream
 
 
+@pytest.mark.parametrize("selection", ["recent", "uniform"])
 @pytest.mark.parametrize(
     "belief", [BetaBelief.from_mean(0.8, 2), BetaBelief.from_mean(0.8, 2, window=2)]
 )
-def test_b1_b2_pass_v8(belief: BetaBelief) -> None:
+def test_b1_b2_pass_v8(belief: BetaBelief, selection: str) -> None:
     """Same answers under four hidden schedules: B1 and B2 make the same
     decisions and audits and assume the same values."""
     schedules = [
@@ -191,7 +207,7 @@ def test_b1_b2_pass_v8(belief: BetaBelief) -> None:
         abrupt_change(0.9, 0.6, 4, 5),
         linear_drift(0.9, 0.6, 0, 4, 5),
     ]
-    runs = [_run(belief, s) for s in schedules]
+    runs = [_run(belief, s, selection) for s in schedules]
     reference_outcomes, reference_stream = runs[0]
     reference_view = reference_stream.view(0, 40)
     assert reference_view.audits
@@ -289,3 +305,55 @@ def test_per_seed_averages_tasks_within_a_seed() -> None:
     means = per_seed(rows, "cost")
     assert means["cost"].tolist() == [2.0, 6.0]
     assert per_seed(rows, "cost", tasks=[1])["cost"].tolist() == [3.0, 7.0]
+
+
+def _stream_with_answers(
+    answers_per_task: Sequence[int], selection: str, recent_tasks: int, seed: int = 0
+) -> TaskStream:
+    """A stream whose finished tasks gave the given numbers of answers; the
+    next task is running."""
+    stream = TaskStream(
+        [0.5] * (len(answers_per_task) + 1),
+        audit_cost=0.16,
+        selection=selection,
+        recent_tasks=recent_tasks,
+        selection_rng=np.random.default_rng(seed),
+    )
+    for task, n in enumerate(answers_per_task):
+        graph = make_task_graph(np.random.default_rng([14, task]))
+        graph.root.set_state(True)  # type: ignore[attr-defined]
+        stream.start_task(graph)
+        for _ in range(n):
+            graph.compute_values({"module_1"}, {})
+        stream.end_task()
+    stream.start_task(make_task_graph(np.random.default_rng([14, 99])))
+    return stream
+
+
+def test_uniform_selection_draws_from_the_recent_tasks_only() -> None:
+    """D28: the pool is the unaudited records of the last recent_tasks
+    tasks; each is audited at most once; recent-first is D16's rule."""
+    stream = _stream_with_answers([3, 2, 4], "uniform", recent_tasks=2)
+    pool = stream.audit_pool()
+    assert {r.task for r in pool} == {1, 2} and len(pool) == 6
+    audited = [stream.audit().record for _ in range(6)]
+    assert sorted(r.record_id for r in audited) == [r.record_id for r in pool]
+    assert not stream.can_audit()  # task 0's records are outside the pool
+    assert len(stream.eligible_records()) == 3
+
+    recent = _stream_with_answers([3, 2, 4], "recent", recent_tasks=2)
+    assert [r.record_id for r in recent.audit_pool()] == [8]
+
+
+def test_uniform_selection_is_uniform_and_seeded() -> None:
+    """Every record of the pool is equally likely; the draw is reproducible."""
+    counts = np.zeros(6)
+    for seed in range(3000):
+        stream = _stream_with_answers([3, 3], "uniform", recent_tasks=2, seed=seed)
+        counts[stream.audit().record.record_id] += 1
+    assert np.all(np.abs(counts / 3000 - 1 / 6) < 0.03)
+    first = _stream_with_answers([3, 3], "uniform", 2, seed=5).audit().record
+    again = _stream_with_answers([3, 3], "uniform", 2, seed=5).audit().record
+    assert first == again
+    with pytest.raises(AssertionError):
+        TaskStream([0.9], audit_cost=0.16, selection="uniform")  # needs an rng

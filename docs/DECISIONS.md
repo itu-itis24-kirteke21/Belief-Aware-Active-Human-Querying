@@ -398,3 +398,27 @@ Sets the value that D9 left to step 02.
 - **Status:** proposed. Alperen, step 03; for the team.
 - **Evidence:** `docs/baselines/README.md`, "Results";
   `docs/baselines/label_selection.csv`, `comparisons.csv`.
+
+## D28. Audit a uniformly drawn recent record (2026-12-04)
+
+Replaces the record-selection part of D16 and decides D26.
+
+- **Decision:** An audit picks a record uniformly at random from the
+  unaudited records acquired in the last 5 tasks. The draw uses a
+  stream-level generator that does not read hidden fields. Audit is
+  available when that pool is not empty. D16's recent-first rule stays
+  available (`selection="recent"`) and is the default of `TaskStream`, so
+  the step 02 tests are unchanged.
+- **Status:** agreed (pending team). Alperen decided it in a working
+  session on 2026-12-04, after the step 03 pilot (D27).
+- **Why:**
+  - Recent-first labels were right 99% / 87% / 74% of the time at
+    reliability 0.9 / 0.7 / 0.6. All answers were right at 90% / 70% / 61%.
+  - A record-level uniform draw is unbiased, because correctness does not
+    depend on which record it is. One record per task is not: short,
+    successful tasks would count as much as long ones.
+  - Five tasks keep the labels recent for B2's window and for drift.
+  - The proposal's principle holds: the policy decides whether to audit,
+    not which answer content to favor.
+- **Evidence:** `docs/baselines/README.md`, "Rerun with uniform audit
+  selection"; `test_uniform_selection_*`.
