@@ -565,3 +565,58 @@ Settles D20-D25 and D27, and refines D25.
   `docs/final_evaluation/results/comparisons.csv` and `summary.csv`,
   `docs/pilot_answer_mechanisms/README.md` and
   `docs/pilot_fixed_confidence/README.md`.
+
+## D33. Final-test plan and compute in the proposal; new seeds in the driver (2026-12-05)
+
+Replaces the part of D32 that put the development run in Section 3, and
+settles the driver change that D31 left open.
+
+- **Decision:**
+  - **Proposal** (`proposal/Proposal.tex`, still 5 pages with XeLaTeX):
+    - The development-run paragraph is removed. Its results stay in
+      `docs/final_evaluation/`.
+    - The final test is stated as 480 paired streams: 20 master seeds × 6
+      scenarios × 4 price cells. Each cell has one stream, and every method
+      runs every stream.
+    - B3 uses B2's tuned windowed belief (prior and window).
+    - The compute needed is stated: about 42 CPU-hours, 40 of them for B3's
+      five arms. This is about 5-6 hours on 8 workers. It replaces "C7: 7-8
+      CPU-hours". The rollout's runtime is now given as about 1.5 s per task
+      for the adaptive arm and 1.1 s for the fixed arm.
+    - Wording: "paired cluster bootstrap with the master seed as the
+      independent unit". The step 01 rise effect (.45 per task saved) now
+      appears next to the drop (.48 more).
+    - Attribution:
+      - Section 2 states that the simulator, GraphQuery and
+        Query-Until-Confident (with its Workload-Aware variant) come from
+        Banerjee et al., and that we build on their public code.
+      - Section 3 cites them for Fig. 11 of their Appendix F.6.
+      - "Upstream commit" becomes "the authors' commit".
+      - Before this, the body never cited the paper after Section 2, and
+        "Fig. 11" could be read as a figure of the proposal.
+    - Related work is unchanged. Furkan judged an extra citation (Bragg et
+      al., AAMAS 2016) unnecessary for a course project.
+  - **Driver** (`experiments/final_evaluation.py`):
+    - `--final` runs master seeds 20-39 of the test split (D31).
+    - It refuses to run unless HEAD is committed and pushed, and the manifest
+      records that commit.
+- **Status:** agreed (pending team). Furkan, 2026-12-05.
+- **Why:**
+  - The proposal is a plan, so development results belong in the repository
+    (Furkan).
+  - Feedback items 7-9 ask for:
+    - task-stream counts;
+    - prior and window values;
+    - the resampling unit;
+    - a realistic compute estimate.
+  - The earlier projection used 10-module pilot rates (0.49-0.54 s per task,
+    two scenarios). A development run of the same grid measured C7 at 20.5
+    CPU-hours, about 2.7 times the projection, and 42.2 CPU-hours in total.
+    It counted `cpu_s`, the process time.
+  - The earlier run's manifest names a local commit (`a3c5aac`) that is not
+    in the repository.
+- **Evidence:**
+  - `docs/final_evaluation/README.md`, Compute;
+  - `docs/final_evaluation/results/summary.csv`;
+  - the stream table in `docs/pilot_answer_mechanisms/README.md`;
+  - `tests/test_final_evaluation.py`.

@@ -44,7 +44,9 @@ Section~7 plans the rest.
 \section{Primary Reference and Related Work}
 Banerjee et al.'s HRI 2026 framework combines module confidence,
 dependency-aware module selection and querying workload~\cite{modular}. Its
-Boolean simulator varies graph structure, confidence and query cost;
+public Boolean simulator, on which we build, varies graph structure,
+confidence and query cost with the module selector GraphQuery and querying
+algorithms such as Query-Until-Confident and its Workload-Aware variant;
 Appendix F.6 fixes expert confidence. We instead learn initially unknown,
 changing reliability from paid verification.
 
@@ -66,8 +68,9 @@ value by dynamic programming~\cite{huan}. Our cheaper bounded rollout lets
 audits compete with queries and executions for steps.
 
 \section{Preliminary Experiments and Hypotheses}
-\textbf{Reproduction.} At upstream commit \texttt{f787f44}
-(\texttt{feature/noisy-experts}) we reran Appendix F.6 Fig.~11: 10-node
+\textbf{Reproduction.} With the authors' code~\cite{modular} (commit
+\texttt{f787f44}, branch \texttt{feature/noisy-experts}) we reran Fig.~11 of
+their Appendix F.6: 10-node
 all-AND graphs, 100 trials, expert confidence $1.0/.8/.6/.4$. One panel
 varies module selectors under Query-Until-Confident-Workload-Aware, the other
 querying algorithms under GraphQuery. All 160 plotted non-timing values
@@ -85,21 +88,8 @@ For accuracy .7--1.0, the correct value then stayed within 1.0/task of the
 best fixed value in all 16 conditions, whereas assuming .2 too high or too low
 cost 6.06 or 4.02 more per task on average. Below .7 the correct value lost:
 the stopping rule ignores prices, so a calibrated belief over-asks. Workload-Aware's value mattered in only 3 of 24 conditions, so it is a
-control. In 60-task streams, tracking the truth helped after an
+control. In 60-task streams, tracking the truth saved .45/task after an
 improvement but cost .48/task more after a degradation.
-
-\textbf{Development runs.} We ran the benchmark of Section~6 on 480 paired
-streams. Planned as the test run, these seeds are now development data
-(Sec.~6) and guide the plan. Counting cells whose paired interval excludes
-zero, B1 beat a misspecified B0(.90) only at
-stationary .70 with $q=.16$ ($-1.06$/task, CI $[-1.50,-0.61]$) and cost
-more than tuned B0 in 14 of 24 cells, clearly beyond its audit spend in 2.
-Windowed B3 never cost less than stationary B3 (C6). Adaptive audit timing
-(C7) cost less in 5 of 24 cells, all under drift or the $.90\to.70$ drop (at
-most $-1.10$, CI $[-1.86,-0.28]$). B3's recovery is not yet competitive: 10.8
-cost/task versus 5.4 for tuned B0 (success 73\% vs.\ 91\%, timeouts 27\%
-vs.\ 9\%), and the plug-in rule beat it on shared labels in all 24 cells
-(C8). Closing it is the first milestone.
 
 \textbf{Hypotheses.} How should a modular policy execute, query, or verify
 previous feedback while learning unknown, possibly changing human reliability
@@ -195,7 +185,7 @@ recovery state, and buys the fixed-schedule audit at the next task's start.
 A query now therefore creates an audit opportunity later, even when the
 current pool is empty. A priced one-step residual replaces the uncomputed
 tail; at the real cap the full timeout is charged. The two-task horizon bounds
-runtime (10 nodes: 0.49--0.54 s/task adaptive, 0.35--0.46 fixed)
+runtime (10 nodes: about 1.5 s/task adaptive, 1.1 fixed)
 but undervalues labels whose benefit arrives later. In 5-node pilots, C7
 ranged from $-2.27$ to $+2.75$/task across horizons (1, 2, 4 tasks) and prior
 strengths (2, 10); Section~7 repeats this at full scale.
@@ -207,7 +197,8 @@ pooled over scenarios. B1 and B2 plug in the stationary and windowed posterior
 means. Their prior mean is tuned B0's value (capped at .99); prior strength
 $\{2,10\}$, audits per task $\{1,2,3\}$ at task start and window $\{5,10,20\}$
 are tuned per cost regime. H2 adds an adaptive B2 (strength 2, $W=10$). B3
-uses the windowed belief; its variants use the stationary belief, a fixed
+uses B2's tuned windowed belief (prior and window); its variants use the
+stationary belief, a fixed
 audit schedule, or the posterior mean instead of sampled $\rho$. The oracle (true
 reliability) and per-scenario best B0 are privileged diagnostics. End-to-end
 runs let each method buy and pay for its own audits. Controlled runs replay
@@ -226,16 +217,19 @@ posterior mean. C10: C1 and C4 under Workload-Aware.
 at most three audits per task for every method. Scenarios: stationary $.90$ and $.70$; abrupt
 drops $.90\to.70$ and $.90\to.60$ and a rise $.70\to.90$ before task 30;
 gradual drift $.90\to.60$ over tasks 20--40. Prices: $q\in\{.16,.32\}\times
-v\in\{.08,.32\}$. Smaller, OR/mixed graphs and module-specific reliability
-are optional.
+v\in\{.08,.32\}$. The final test runs every method on one stream per master
+seed, scenario and price cell: 480 paired streams ($20\times6\times4$).
+Smaller, OR/mixed graphs and module-specific reliability are optional.
 
 \textbf{Statistics and reproducibility.} Report $J$ per task with success, queries,
-audits, failures, timeouts, reliability error, label gap and CPU time. Average per master seed, then resample paired master
-seeds (10,000 draws, 95\% intervals, unadjusted per comparison). Effects
+audits, failures, timeouts, reliability error, label gap and CPU time.
+Average per master seed, then run a paired cluster bootstrap with the master
+seed as the independent unit (10,000 draws, 95\% intervals, unadjusted per
+comparison). Effects
 below .5/task are reported as small. Draws are keyed by (406, split, master seed, scenario, stream, task, purpose). B0--B2 are
-tuned on development seeds 0--9 of split 0; the earlier grid run (split 1,
-seeds 0--19) is development data. The final test runs split 1, master seeds
-20--39, once, after freezing. Code pins upstream \texttt{f787f44} and the
+tuned on development seeds 0--9 of split 0; an earlier run of this grid
+(split 1, seeds 0--19) is development data. The final test runs split 1, master seeds
+20--39, once, after freezing. Code pins the authors' commit \texttt{f787f44} and the
 team's rollout and evaluation commit \texttt{2b6e69e}; the final manifest
 records the frozen commit.
 
@@ -273,8 +267,9 @@ regime.\\
 \midrule
 Done & Reproduction, pilots, simulator rules and leakage tests (F); B0--B2 and
 protocol (A/F); rollout prototype and development grid (I/A). & --\\
-Dec 7--13 & Diagnose B3's recovery gap on development seeds (timeouts,
-residual, surrogate); gate: fixed-schedule B3 within .5/task of B2 in C8.
+Dec 7--13 & Close the recovery gap between B3 and the plug-in rule seen
+on development seeds (timeouts, residual, surrogate); gate: fixed-schedule B3
+within .5/task of B2 in C8.
 Label-gap report, timeout sensitivity (5, 20), control C10. & I/F, A/F\\
 Dec 14--18 & Horizon and prior sensitivity on the 10-node benchmark;
 prespecify regimes; freeze settings, commit and seeds in the decision log. & I/A\\
@@ -293,10 +288,11 @@ design, not only their own part.
 keeps only the audit decision: it compares auditing now with not auditing,
 while the plug-in rule chooses queries and executions in the real task and in
 rollouts. This keeps decision-aware auditing, tests H3 through C7 alone and drops
-the claim of better query planning (C8 is reported as negative). If runtime
-exceeds the budget (C7: 7--8 CPU-hours), first reduce samples, shortlist or
-rollout prefix. A fixed schedule alone would remove the
-contribution.
+the claim of better query planning (C8 is reported as negative). The final
+test needs about 42 CPU-hours, 40 of them for B3's five arms (measured on a
+development run of the same grid), or 5--6 hours on 8 workers. If runtime
+exceeds this budget, first reduce samples, shortlist or rollout prefix. A
+fixed schedule alone would remove the contribution.
 
 \textbf{Limitations.} One simulated human, an ideal verifier, and
 independence and calibration assumptions limit external validity; audits may

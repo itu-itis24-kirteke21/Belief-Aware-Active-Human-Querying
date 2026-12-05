@@ -45,6 +45,27 @@ from experiments.rollout import AuditMode, RolloutPlanner, RolloutSettings
 
 REGIMES = tuple(product((0.16, 0.32), (0.08, 0.32)))
 BASE = "5b57938ed047678e90829e11a5f9af64dc1d0503"
+# D31: test-split seeds 0-19 were used by an earlier run and are development
+# data now; the final test uses seeds 20-39 of the test split, once.
+FINAL_SEEDS = tuple(range(20, 40))
+SMOKE_SEEDS = (0, 1)
+
+
+def _git(*args: str) -> str:
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def frozen_commit() -> str:
+    """HEAD, after checking that it is committed and pushed (D33).
+
+    The manifest must name a commit that teammates can check out.
+    """
+    if _git("status", "--porcelain"):
+        raise SystemExit("Commit all changes before the final run.")
+    head = _git("rev-parse", "HEAD")
+    if not _git("branch", "--remotes", "--contains", head):
+        raise SystemExit("Push the frozen commit before the final run.")
+    return head
 
 
 @dataclass(frozen=True)
@@ -103,7 +124,7 @@ def pilot_scenarios(smoke: bool) -> tuple[Scenario, ...]:
 
 
 def evaluate(
-    args: tuple[tuple[float, float], Scenario, int, Frozen, bool]
+    args: tuple[tuple[float, float], Scenario, int, Frozen, bool],
 ) -> list[dict[str, Any]]:
     regime, scenario, seed, frozen, smoke = args
     settings = settings_for(regime, smoke)
@@ -236,23 +257,22 @@ def main() -> None:
     if args.workers < 1:
         parser.error("--workers must be positive")
     regimes = REGIMES[:1] if args.smoke else REGIMES
-    seeds = tuple(range(2 if args.smoke else 20))
+    seeds = SMOKE_SEEDS if args.smoke else FINAL_SEEDS
     scenarios = pilot_scenarios(args.smoke)
-    args.output.mkdir(parents=True, exist_ok=True)
     manifest = args.output / "manifest.json"
     if manifest.exists():
         parser.error(
             "Use a fresh output directory so a frozen run cannot be overwritten."
         )
+    commit = _git("rev-parse", "HEAD") if args.smoke else frozen_commit()
+    args.output.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         frozen = dict(pool.map(tune, ((r, args.smoke) for r in regimes)))
         manifest.write_text(
             json.dumps(
                 {
                     "base_commit": BASE,
-                    "checkout_commit": subprocess.check_output(
-                        ["git", "rev-parse", "HEAD"], text=True
-                    ).strip(),
+                    "checkout_commit": commit,
                     "split": "development" if args.smoke else "test",
                     "tuning_seeds": list(range(2 if args.smoke else 10)),
                     "master_seeds": seeds,
