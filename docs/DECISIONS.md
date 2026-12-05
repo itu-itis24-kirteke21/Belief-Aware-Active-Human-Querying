@@ -600,7 +600,8 @@ settles the driver change that D31 left open.
     - `--final` runs master seeds 20-39 of the test split (D31).
     - It refuses to run unless HEAD is committed and pushed, and the manifest
       records that commit.
-- **Status:** agreed (pending team). Furkan, 2026-12-05.
+- **Status:** decided. Furkan, 2026-12-05; the whole team confirmed on
+  2026-12-05.
 - **Why:**
   - The proposal is a plan, so development results belong in the repository
     (Furkan).
@@ -620,3 +621,34 @@ settles the driver change that D31 left open.
   - `docs/final_evaluation/results/summary.csv`;
   - the stream table in `docs/pilot_answer_mechanisms/README.md`;
   - `tests/test_final_evaluation.py`.
+
+## D34. Plain-language proposal (2026-12-05)
+
+- **Decision:** The proposal (`proposal/Proposal.tex`) is reworded for
+  readers outside the project. It is still 5 pages with XeLaTeX. The plan,
+  numbers, contrasts and criteria are unchanged.
+  - **Introduction:** Furkan's version, with the feeding-robot example. It
+    defines "audit" as a paid check of an old answer. The contribution and
+    status sentences stay at the end.
+  - **Terms:** "audit" replaces "verification" throughout, and "price
+    setting" replaces "cost regime" (one of the four q × v cells).
+    "Regimes prespecified at the freeze" becomes "price settings fixed at
+    the freeze". The text now explains "plug-in" (the belief's mean used as
+    if it were the true reliability) and "label gap" (accuracy of audited
+    answers minus accuracy of all answers).
+  - **H1-H3** are restated in plain words with the same meaning. They
+    replace the 5b57938 wording that D32 restored.
+  - **Cut to stay at 5 pages** (each is still in the repository or implied
+    elsewhere):
+    - the list of what the source simulator varies;
+    - in related work, "not their observation model" (Seo and Kia) and the
+      full title of Hemmer et al. (cited);
+    - why agreement with robot outputs is excluded: "it depends on
+      simulator calibration" (module internals remain the stated reason);
+    - "CPU time is reported beside J" in Objective (Statistics still lists
+      CPU time).
+- **Status:** decided. Furkan, 2026-12-05; the whole team confirmed on
+  2026-12-05.
+- **Why:** Furkan asked for a proposal that is easier to read, and gave the
+  introduction as the model.
+- **Evidence:** `proposal/Proposal.tex`, all sections.
