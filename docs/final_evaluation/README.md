@@ -1,5 +1,10 @@
 # Roadmap 05 · Held-out evaluation
 
+> **Reclassified (D31, 2026-12-05).** The run in `results/` used split 1,
+> master seeds 0-19. It is now development data. The final evaluation will
+> use split 1, master seeds 20-39, once, after the settings are frozen.
+> The driver below still runs seeds 0-19 and must be changed first.
+
 The evaluator runs the D29 grid: four query/audit price combinations, six
 reliability scenarios and 20 paired master seeds with 60 tasks per stream.
 The required graphs are source all-AND DAGs with 10 nodes and three failing

@@ -497,3 +497,71 @@ Settles D20-D25 and D27, and refines D25.
 - **Evidence:** `proposal/Proposal.tex`, Proposed Method and Experimental
   Design.
 
+## D31. The first held-out run becomes development data; new test seeds (2026-12-05)
+
+- **Decision:**
+  - The step 05 run is reclassified as development data. It used split 1,
+    master seeds 0-19 and ran at `a3c5aac`, which is not in this
+    repository. Its published source is `2b6e69e`, and its results are in
+    `docs/final_evaluation/results/`. These results may guide B3's
+    revision and the choice of prespecified regimes.
+  - The final evaluation uses new test master seeds: split 1, master seeds
+    20-39, which have never been run. They run once, after the settings
+    are frozen. `experiments/final_evaluation.py` still runs seeds 0-19 and
+    must be changed before then.
+  - The proposal no longer reports held-out results. It describes this run
+    as a development run and plans the remaining work (D32).
+- **Status:** decided. Furkan, 2026-12-05; the whole team confirmed on
+  2026-12-05.
+- **Why:** The proposal is not yet submitted, and the reviewers' answer will
+  probably change the method. Any change made after seeing these results
+  is tuned to these seeds, so they can no longer serve as a clean held-out
+  test. Feedback item 7 asks for tuning on development data. Feedback
+  item 1 places the complete framework after the proposal.
+- **Evidence:** `docs/final_evaluation/results/manifest.json` (split `test`,
+  master seeds 0-19).
+
+## D32. Proposal rewritten as a plan (2026-12-05)
+
+- **Decision:** The proposal (`proposal/Proposal.tex`, 5 pages, built with
+  XeLaTeX) changes as follows:
+  - **Held-out results are removed.** The 20-seed grid run appears in
+    Section 3 as a development run (D31). Its findings are counted as cells
+    whose paired interval excludes zero:
+    - B1 beats B0(0.9) only at stationary 0.7 with q = 0.16;
+    - C6 never favors windowing;
+    - C7 favors adaptive timing in 5 of 24 cells;
+    - B3 costs 10.8 per task against 5.4 for tuned B0, and C8 favors the
+      plug-in rule in all 24 cells.
+  - **H1-H3 are restated** in the wording of the reviewed version
+    (`5b57938`). The criteria follow D25 as refined by D29: H3 is supported
+    by C7 or C8. Regimes are prespecified at the freeze.
+  - **Additions:**
+    - C1-C10 are defined;
+    - the step 01 numbers (feedback item 1);
+    - one contrast per related work (item 2);
+    - why each kind of indirect evidence is excluded (item 3);
+    - the rollout's transition and observation model, reference policy and
+      horizon justification (item 4);
+    - the label gap as a reported metric.
+  - **Correction:** the code pin is now `2b6e69e`, which contains the
+    rollout and the evaluation driver. `5b57938` does not.
+  - **Restored:**
+    - responsibilities per member, merged into the hypothesis table;
+    - a schedule from Dec 7 to Dec 30, with a gate on Dec 13: fixed-schedule
+      B3 within 0.5 per task of B2 in C8;
+    - a fallback: if B3 misses the gate, the rollout decides only when to
+      audit, and the plug-in rule chooses queries and executions. A fixed
+      schedule alone is not a fallback.
+  - **Limitations are restored** in short form.
+- **Status:** decided. Furkan, 2026-12-05; the whole team confirmed on
+  2026-12-05, including İbrahim for the H3 wording and criterion, the gate
+  and the fallback, and Alperen for the schedule.
+- **Why:** The previous version reported final results. A proposal should
+  leave the main experiment for after review (D31). Feedback item 10 asks to
+  keep the distribution of responsibilities, and item 7 asks to retain
+  H1-H3.
+- **Evidence:** `proposal/Proposal.tex`. The numbers come from
+  `docs/final_evaluation/results/comparisons.csv` and `summary.csv`,
+  `docs/pilot_answer_mechanisms/README.md` and
+  `docs/pilot_fixed_confidence/README.md`.
