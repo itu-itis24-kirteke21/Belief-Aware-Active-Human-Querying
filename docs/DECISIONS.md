@@ -212,7 +212,7 @@ Replaces D14.
   - With combined answers, a descendant's answer stops applying when its
     inputs change, not when an upstream module is asked.
 - **Status:** decided. Furkan did step 02; Furkan relayed the team's review on
-  2026-12-04.
+  2026-12-04. The record-selection rule (recent-first) was replaced by D28.
 - **Why:** The roadmap asks step 02 to fix these points, and the proposal
   leaves them open.
 - **Evidence:** `docs/simulator_rules/README.md`; validation scenarios V1-V12
@@ -309,7 +309,8 @@ Sets the value that D9 left to step 02.
   - The oracle (true reliability) is a diagnostic only.
   - Only audit labels update beliefs. Unaudited answers, agreement with
     robot outputs and task outcomes are excluded for every method.
-- **Status:** proposed. Alperen, step 03; for review by Furkan and the team.
+- **Status:** decided. Alperen, step 03; agreed as written in D29, which
+  Furkan confirmed on 2026-12-05.
 - **Why:** Feedback item 6 asks for a reasonably tuned fixed-confidence
   baseline and no audit costs for methods that cannot use labels. Tying
   B1's prior to tuned B0 isolates learning. The exclusions follow the
@@ -326,7 +327,8 @@ Sets the value that D9 left to step 02.
     runs the stream first. Every method then runs it again with its belief
     reading the collector's audit results at the same tasks, without
     auditing. The collector's audit cost is reported once.
-- **Status:** proposed. Alperen, step 03.
+- **Status:** decided. Alperen, step 03; agreed as written in D29, which
+  Furkan confirmed on 2026-12-05.
 - **Why:** Roadmap step 03 asks for both. Feedback item 6 asks how matched
   audit histories are built when policies collect different records. The
   collector's querying does not depend on labels, so the history is the
@@ -340,7 +342,8 @@ Sets the value that D9 left to step 02.
   stream, task, purpose). Split 0 (development) is for tuning and pilots:
   tuning seeds 0-9 and pilot seeds 10-19 are disjoint. Split 1 (test) is
   run once, after step 05 freezes the settings.
-- **Status:** proposed. Alperen, step 03.
+- **Status:** decided. Alperen, step 03; agreed as written in D29, which
+  Furkan confirmed on 2026-12-05.
 - **Why:** Feedback item 7 asks for parameters chosen on development data.
 
 ## D23. Bootstrap unit: the master seed (2026-12-04)
@@ -349,7 +352,8 @@ Sets the value that D9 left to step 02.
   first. A paired cluster bootstrap (10,000 resamples, 95% percentile
   interval) resamples master seeds and keeps all methods of a seed
   together. Tasks are never resampled on their own.
-- **Status:** proposed. Alperen, step 03.
+- **Status:** decided. Alperen, step 03; agreed as written in D29, which
+  Furkan confirmed on 2026-12-05.
 - **Why:** The proposal names the master seed as the independent unit.
   Tasks within a stream share the belief and are not independent.
 
@@ -358,7 +362,8 @@ Sets the value that D9 left to step 02.
 - **Decision:** At most 3 audits per task for every method (D16 left the
   value to step 03). The development pilot uses v = 0.16 (half a query at
   q = 0.32). The cost regimes of the main experiment are set in step 05.
-- **Status:** proposed. Alperen, step 03.
+- **Status:** decided. Alperen, step 03; agreed as written in D29, which
+  Furkan confirmed on 2026-12-05.
 
 ## D25. Criteria for H1-H3 (2026-12-04)
 
@@ -366,8 +371,9 @@ Sets the value that D9 left to step 02.
   `docs/baselines/README.md`, "Comparison matrix", for the frozen
   evaluation. A difference below 0.5 per task counts as no practical
   difference.
-- **Status:** proposed. Alperen, step 03; the owners of H1 (Furkan) and H3
-  (İbrahim) should confirm or change their rows before step 05.
+- **Status:** decided as refined in D29. Alperen, step 03; Furkan, owner of
+  H1, confirmed on 2026-12-05. The H3 row was to be confirmed by its owner,
+  İbrahim; no separate confirmation is recorded.
 - **Why:** Feedback item 7 asks for measurable criteria that would support
   or contradict each hypothesis.
 
@@ -380,8 +386,8 @@ Sets the value that D9 left to step 02.
 - **Options:** keep recent-first and report the bias; pick a uniformly
   random record among those of the most recent task; or pick uniformly
   among all eligible records in the window.
-- **Status:** open. The development pilot measures the bias
-  (`docs/baselines/label_selection.csv`).
+- **Status:** open at the time; decided in D28. The development pilot
+  measured the bias (`docs/baselines/label_selection.csv`).
 
 ## D27. Step 03 pilot results; D26 needs a decision before step 05 (2026-12-04)
 
@@ -395,7 +401,7 @@ Sets the value that D9 left to step 02.
 - **Proposal for D26:** audit a uniformly random record among those of the
   most recent task that has eligible records. Rerun the step 03 pilot with
   it before freezing the settings.
-- **Status:** proposed. Alperen, step 03; for the team.
+- **Status:** proposed at the time; adopted as D28 (D29).
 - **Evidence:** `docs/baselines/README.md`, "Results";
   `docs/baselines/label_selection.csv`, `comparisons.csv`.
 
@@ -409,8 +415,8 @@ Replaces the record-selection part of D16 and decides D26.
   available when that pool is not empty. D16's recent-first rule stays
   available (`selection="recent"`) and is the default of `TaskStream`, so
   the step 02 tests are unchanged.
-- **Status:** agreed (pending team). Alperen decided it in a working
-  session on 2026-12-04, after the step 03 pilot (D27).
+- **Status:** decided. Alperen decided it in a working session on
+  2026-12-04, after the step 03 pilot (D27); Furkan confirmed on 2026-12-05.
 - **Why:**
   - Recent-first labels were right 99% / 87% / 74% of the time at
     reliability 0.9 / 0.7 / 0.6. All answers were right at 90% / 70% / 61%.
@@ -452,7 +458,7 @@ Settles D20-D25 and D27, and refines D25.
     6 scenarios × 4 cost regimes × 20 seeds × 60 tasks ≈ 290,000 tasks,
     under 10 minutes on 8 cores at the pilot's rate. B3's rollouts set
     the real budget; step 04 measures them.
-- **Status:** agreed (pending team). Alperen, 2026-12-04.
+- **Status:** decided. Alperen, 2026-12-04; Furkan confirmed on 2026-12-05.
 - **Why:** Feedback item 7 asks for concrete configurations and
   measurable criteria, chosen on development data. Item 9 asks for a
   realistic workload estimate.
@@ -487,6 +493,7 @@ Settles D20-D25 and D27, and refines D25.
   - the ablation list in Analysis, now covered by the contrasts sentence;
   - "Simulated correctness draws are exchangeable ...", replaced by the
     selection condition.
-- **Status:** agreed (pending team). Alperen, 2026-12-04.
+- **Status:** decided. Alperen, 2026-12-04; Furkan confirmed on 2026-12-05.
 - **Evidence:** `proposal/Proposal.tex`, Proposed Method and Experimental
   Design.
+

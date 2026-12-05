@@ -53,7 +53,7 @@ assumes is `expert_query_confidence`.
 | Start of task k | the stream has tasks left | 0 | 0 | New graph. ρ is set to the schedule's value for task k and stays fixed for the task (*new*). Records from earlier tasks become eligible. Task answers start empty; the reliability belief carries over (*proposal*). | the new graph |
 | Query(i) | steps < H | q_i | 1 | The human answers about module i, given its current inputs. The answer is right with probability ρ_k, otherwise it is the opposite value. Whether it is right is fixed now (*new*). A record is added, and outputs and confidences are recomputed (see Query). | the answer and the recomputed outputs |
 | Execute | steps < H | 1 if wrong, 0 if right | 1 | If the action equals the correct action, the task ends with success. | success or failure |
-| Audit(j) | pool not empty, audit cap not reached, steps < H | v | 1 | Record j, the most recent eligible one, is marked as audited. | y_j: whether j's answer was right for its saved inputs |
+| Audit(j) | pool not empty, audit cap not reached, steps < H | v | 1 | Record j, drawn uniformly from the last 5 tasks' unaudited records (D28), is marked as audited. | y_j: whether j's answer was right for its saved inputs |
 | Cap reached | H steps used without success | λ_T, added | – | The task ends as a timeout. | that the task ended |
 
 ## Execute
@@ -129,13 +129,25 @@ combines answers (V3, V5). Each cell gives the output and its confidence:
   the next task on. Records of the current task are never eligible (V1, V2).
   When the pool is empty, Audit is not available and `TaskStream.audit()`
   refuses (V1).
-- **Which record.** The most recent eligible record (*proposal*; V2). The
-  policy decides whether to audit, not which record.
+- **Which record (D28, replacing part of D16).** The experiments use a
+  uniform draw from the unaudited records acquired in the last 5 tasks
+  (`selection="uniform"`). The draw comes from a stream-level generator that
+  reads no hidden field. Older records cannot be picked, so the pool is
+  empty when none of the last 5 tasks has an unaudited record.
+- **Why not recent-first.** Step 02 first chose the most recent eligible
+  record. That record is often the last answer before a successful
+  execution, so its label is biased upward: at reliability 0.7 such labels
+  were right 87% of the time (D27). Recent-first stays the default of
+  `TaskStream` (`selection="recent"`) and is what V2 tests.
+- **Uniform-draw tests.** `test_uniform_selection_*` in
+  `tests/test_baselines.py`.
+- **Who decides what.** Either way, the policy decides whether to audit, not
+  which record.
 - **When (*new*).** At any decision step of a running task, including the
   first, before the next query or execution. Each audit costs v and one step
   of the current task, as the proposal states for every query and audit. An
-  auditor can therefore run a task out of steps (V7). An optional per-task
-  audit cap applies; step 03 sets its value.
+  auditor can therefore run a task out of steps (V7). A per-task audit cap
+  applies; step 03 set it to 3 (D24).
 - **Label.** y_j = 1 if the answer equals the right value for the saved
   inputs. The label refers to those inputs, not to the task's final state or
   the correct action (V5). It is fixed when the answer is given, so an audit
@@ -145,8 +157,9 @@ combines answers (V3, V5). Each cell gives the output and its confidence:
   Every task has a new graph, so the revealed value does not help later tasks
   either.
 - **Acquisition time.** Each record stores the task in which the answer was
-  given (`AnswerRecord.task`) and its order (`record_id`). The order picks
-  the record. B2's window uses the task: a windowed belief counts audited
+  given (`AnswerRecord.task`) and its order (`record_id`). Under
+  recent-first the order picks the record; under the uniform draw the task
+  sets the 5-task pool. B2's window uses the task: a windowed belief counts audited
   records *acquired* in the last W tasks, whenever they were audited. In V6,
   a record from task 0 is audited during task 3.
 
@@ -213,7 +226,7 @@ for this (D17, D19).
 | | Scenario | Expected | Test |
 |---|---|---|---|
 | V1 | Empty pool (first task) | The auditor is never offered Audit; no cost, no step; `audit()` refuses. | `test_v1_no_audit_in_the_first_task` |
-| V2 | Eligibility and order | Records can be audited from the next task on, most recent first, once each; the audit cap holds. | `test_v2_records_become_eligible_after_their_task` |
+| V2 | Eligibility and order | Records can be audited from the next task on, most recent first (default selection), once each; the audit cap holds. | `test_v2_records_become_eligible_after_their_task` |
 | V3 | Upstream correction, combined | B's answer applies only for its saved inputs, is kept, and applies again when the inputs change back. | `test_v3_upstream_correction_with_combined_answers` |
 | V4 | Upstream correction, original | B's answer is dropped when A is asked; a module asked twice loses its answers. | `test_v4_*` |
 | V5 | Audit of a superseded record | The label refers to the saved inputs. | `test_v5_label_is_for_the_saved_inputs` |
