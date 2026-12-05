@@ -181,7 +181,7 @@ and module-specific reliability are optional. Code pins upstream
 seed 406, development tuning seeds 0--9 and the 20 paired test master seeds.
 
 \newpage
-\section{Hypotheses, Analysis, and Responsibilities}
+\section{Hypotheses, Held-Out Results, and Responsibilities}
 Report cost and success together, plus queries, audits, failed executions,
 timeouts, reliability error and CPU time. Average within master seed and
 resample paired master seeds (10,000 draws, 95\% intervals). Tune only on
@@ -213,27 +213,46 @@ sampling versus using the posterior mean in the same rollout.\\
 \end{tabularx}
 \end{center}
 
+
+\subsection*{Held-out results}
+All 480 paired streams were evaluated (24 scenario--price cells, 20 master
+seeds per cell). Values below are paired cost differences per task with
+95\% bootstrap intervals. These intervals are per comparison and have no
+multiple-comparison adjustment.
+
+\begin{itemize}[label=$\bullet$]
+\item \textbf{H1 -- conditional evidence.} At stationary reliability $.70$,
+$q=.16$ and $v=.08$, B1 cost $1.06$ less than the misspecified B0(.90)
+($\Delta=-1.06$, CI $[-1.50,-0.61]$). Against development-tuned B0 (C1),
+B1 had higher cost in 14 cells; the other 10 intervals crossed zero.
+\item \textbf{H2 -- no observed cost benefit.} With matched audit labels
+(C6), windowing reduced cost in none of the 24 cells by the interval
+criterion. Four intervals favored the stationary approach. After the
+$.90\to.60$ drop at $q=.32$, windowing added $1.26$ per task
+(CI $[0.11,2.34]$) at both audit prices.
+\item \textbf{H3 -- conditional support.} Adaptive B3 cost less than
+fixed B3 in 5 cells (C7); 19 intervals crossed zero. Under gradual
+$.90\to.60$ drift at $q=.16$, $v=.08$, cost fell by $1.10$ per task
+(CI $[-1.86,-0.28]$ for adaptive minus fixed), while success rose by
+$3.42$ percentage points (CI $[0.08,6.58]$). In C8, the rollout cost
+more than the plug-in rule in every cell; C7 isolates gains from timing
+within the rollout.
+\end{itemize}
+
+Across cells, adaptive and fixed B3 averaged 1.47 and 1.09 CPU s/task.
+The \href{https://github.com/itu-itis24-kirteke21/Belief-Aware-Active-Human-Querying/tree/31d6492f7235540071a7b69e69dcdb1e19daf886/docs/final_evaluation/results}{result tables and run manifest}
+record settings, seeds and all comparisons. Findings concern the synthetic
+benchmark; independence and calibration assumptions limit external validity.
+
 Each owner designs, runs and analyzes the listed experiment. Furkan owns
 the simulator and reference reproduction, Alperen the baselines and
 evaluation protocol, and \.{I}brahim the rollout and cost model. All members
-review the formulation, observation boundary, hypotheses and controlled
-comparisons and rehearse their justification for the December 30 presentation.
-Before the held-out run, Furkan verifies the source and simulator fixtures,
-Alperen freezes the paired seeds and checks the cost ledger, and
-\.{I}brahim verifies that the rollout chooses differently after a useful
-hypothetical audit and records its CPU budget. The final report will pair
-cost and success results, show negative findings, and record any omitted
-scenarios.
-An interval spanning zero is reported as inconclusive for the relevant cost
-contrast. Simulation results do not establish physical deployment performance.
+review the formulation and explain their comparisons at the presentation.
 
-\textbf{Fallback.} Keep adaptive audit in the core comparison. If CPU costs
-are excessive, first reduce the query shortlist, sample count, or simulated
-step prefix on development data, before freezing a smaller scope. Preserve
-C7 in stationary and abrupt-drop conditions; disclose omitted cells.
-If only fixed auditing is feasible, narrow the claim to query/execute
-planning and report H3 as unevaluated. The held-out evaluation is separate
-from the preliminary results above.
+\textbf{Fallback.} If future extensions exceed the CPU budget, reduce the
+query shortlist, sample count or rollout prefix on development data and
+retain the adaptive-versus-fixed C7 comparison. A fixed-only run would
+support a narrower claim about query/execute planning.
 
 \clearpage
 \begin{thebibliography}{9}
