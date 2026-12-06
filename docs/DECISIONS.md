@@ -671,7 +671,7 @@ settles the driver change that D31 left open.
   The claim that adaptive timing "is a data-dependent stopping rule and keeps
   it exact" is removed. That argument holds only when timing depends on the
   audit labels alone. Methods, code and the label-gap report are unchanged.
-- **Status:** decided. Furkan, 2026-12-06.
+- **Status:** agreed (pending team). Furkan, 2026-12-06.
 - **Why:** A reviewer noted that adaptive auditing can cause selection bias,
   so the exact-posterior claim is not mathematically correct. The proposal
   already reported a label gap, which contradicted the claim. Uniform
