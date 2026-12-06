@@ -78,8 +78,9 @@ look-ahead lets audits compete with queries and executions for steps.
 their Appendix F.6: 10-module all-AND graphs (every module an AND gate),
 100 trials, expert confidence 1.0/.8/.6/.4. One panel compares
 module selectors under Query-Until-Confident-Workload-Aware, the other
-querying algorithms under GraphQuery. All 160 plotted values matched the
-published figure; we skipped run time
+querying algorithms under GraphQuery. All 160 plotted values (query cost,
+failed attempts, task cost, timesteps) matched the published figure at
+plotted precision (criterion fixed in advance); we skipped run time
 (hardware-dependent) and MIP (external solver).
 
 \textbf{When a fixed reliability value fails.} In F.6 one number sets both
@@ -103,10 +104,8 @@ execute, ask a person, or audit an old answer, if the person's reliability is
 unknown and may change, and every action has a price? H1: learning
 reliability from audits costs less than a wrong fixed value. H2: weighting
 recent audits more helps after reliability changes. H3: in some price
-settings, choosing audits by their effect on later decisions costs less than
-plug-in baselines with the same information, which treat the estimated
-reliability as true. These are hypotheses, not results; Section~6 states
-their tests.
+settings, choosing when to audit by the audit's effect on later decisions
+costs less than auditing on a fixed schedule.
 
 \section{Proposed Method}
 \textbf{What the robot sees.} The module graph $G$, each module's output and
@@ -124,7 +123,7 @@ at its current inputs; the answer is right with probability $\rho_k$, and
 later modules recompute. A module uses the majority of the answers given for
 its exact current inputs, with confidence $[1+((1-c)/c)^m]^{-1}$ ($c$:
 assumed reliability, $m$: the majority's lead in votes); otherwise it uses its
-own output and confidence. In a chain $A\to B$, correcting $A$ can change
+own output and its fixed confidence $c_i$. In a chain $A\to B$, correcting $A$ can change
 $B$'s inputs, so an earlier answer about $B$ stops applying; it applies again
 if those inputs return, and can still be audited. \textbf{Audit} pays $v$ for
 a perfect check of one past answer at its saved inputs, drawn at random from
@@ -167,38 +166,38 @@ At each decision B3 scores Execute, Audit (if an answer qualifies) and up to
 three queries with the lowest price plus expected failure cost, each by the
 average cost of $N$ simulated futures:
 \[
-\hat Q(s,b,a)=c(s,a)+\frac1N\sum_{n=1}^{N}\hat V^{\mathrm{ref}}_{H}
-\big(s'_n,\tau(b,a,o_n)\big),\qquad a^*=\arg\min_a\hat Q(s,b,a),
+\hat Q(s,b,a)=\frac1N\sum_{n=1}^{N}\Big[c(s,a,o_n)+\hat V^{\mathrm{ref}}_{H}
+\big(s'_n,\tau(b,a,o_n)\big)\Big],\qquad a^*=\arg\min_a\hat Q(s,b,a),
 \]
-where $s$ is the task state, $b$ the belief, $c(s,a)$ the price, $o_n$ the
-outcome, $\tau$ the belief update (audit results only), and
-$\hat V^{\mathrm{ref}}_H$ the cost of a reference policy over horizon $H$. By
-default $N=16$ with shared random draws, and $H$ covers the current and next
-task, at most eight simulated decisions each.
+where $s$ is the task state, $b$ the belief, $o_n$ the outcome,
+$c(s,a,o_n)$ $a$'s own cost (its price, plus 1 if an execution fails), $\tau$
+the belief update (audit results only), and $\hat V^{\mathrm{ref}}_H$ the
+reference policy's cost over horizon $H$. Defaults: $N=16$ with shared draws;
+$H$ is the current and next task, at most eight simulated decisions each.
 
 \textbf{What the planner simulates.} Each future draws $\rho$ from the belief
-and a hidden correct value for each module and set of inputs. The robot's
-output is correct with probability $c_i$; where the person has answered, the
-correct value is drawn given the answers and $\rho$. A simulated answer is
-correct with probability $\rho$, and the graph is recomputed as in the
-simulator. Execute succeeds if every active output is correct (a
-conservative estimate). A simulated audit draws an answer at random, like
-the real one. For a simulated answer it returns whether it was right; for a
-real past answer, whose correctness is hidden, the stationary model draws it
-with the sampled $\rho$ and the windowed model with the belief of the window
-that ended at that answer's task. Future graphs come from generator seeds
-reserved for the planner. No simulation reads hidden results, reliability or
-change times.
+and one hidden correct value per module and input tuple, shared by all
+answers there. A real audit there fixes it; otherwise it is drawn given the
+person's answers and $\rho$, or, without answers, matches the robot's output
+with probability $c_i$. A simulated answer is correct with probability
+$\rho$, and the graph is recomputed as in the simulator. Execute succeeds if
+every active output is correct (a conservative estimate). A simulated audit
+draws an answer at random, like the real one, and checks it against that
+value; for past tasks the windowed model draws $\rho$ from the window that
+ended there. Future graphs use planner-only generator seeds. No simulation
+reads hidden results, reliability or change times.
 
-\textbf{Reference policy and horizon.} After the first action, every future
-follows one cost-aware rule: take the query with the lowest price plus
-expected failure cost, execute when that is cheaper, and buy the
-fixed-schedule audit at the next task's start. A query now can thus be
-audited later, even when nothing qualifies yet. Where a simulation stops
-early, the rule's one-step cost estimate replaces the rest of the task; at
-the real 40-step limit the full timeout cost is charged. The two-task horizon
+\textbf{Reference policy and horizon.} After the first action, futures
+follow one rule. With $\hat P$ the product of active confidences, $\hat\rho$
+the belief estimate, $n$ steps left and $L=1+\lambda/n$ ($\lambda$: timeout
+cost), it compares $C_{\Execute}=L(1-\hat P)$ ($L$ if it failed since the last
+query) with $C_i=q_i+L(1-\hat P\max(c_i,\hat\rho)/c_i)$, takes the cheapest
+action, and buys the fixed-schedule audit at the next task's start. A query now can thus be audited later, even when nothing
+qualifies yet. Where a simulation stops early, $\min(C_{\Execute},\min_i
+C_i)$ replaces the rest of the task; at the real 40-step limit the full
+timeout cost is charged. The two-task horizon
 keeps runtime low (10 modules: about 1.5 s/task with chosen audit times, 1.1
-with fixed ones) but undervalues audits that pay off later. In 5-module
+fixed) but undervalues audits that pay off later. In 5-module
 pilots, C7 ranged from $-2.27$ to $+2.75$/task across horizons (1, 2, 4
 tasks) and prior strengths (2, 10); Section~7 repeats this at full scale.
 
@@ -218,13 +217,15 @@ use hidden information: the oracle (true reliability) and the best B0 per
 scenario. In end-to-end runs each method buys its own audits; in controlled
 runs every method gets the same audit results at the same tasks, collected
 by a separate run that queries like tuned B0 and audits on B1's schedule.
+Methods there neither audit nor pay for audits; the collector's audit cost is
+reported once.
 
-\textbf{Contrasts} (cost per task; negative favors the first method).
+\textbf{Contrasts} (cost per task; negative favors the first).
 C1--C3 (H1, end-to-end): B1 minus tuned B0, minus each fixed B0, and minus
 the best B0 and the oracle. C4/C5 (H2): B2 minus B1, controlled and
-end-to-end. C6 (H2): windowed minus stationary B3, controlled. C7 (H3): B3
-choosing when to audit minus B3 on a fixed schedule, end-to-end. C8 (H3): B3
-minus B2, controlled. C9 (ablation): B3 sampling $\rho$ minus B3 using the
+end-to-end. C6 (H2): windowed minus stationary B3, controlled. C7 (H3, main
+test): B3 choosing audit times minus fixed-schedule B3, end-to-end.
+C8 (H3, secondary): B3 minus B2, controlled. C9 (ablation): B3 sampling $\rho$ minus B3 using the
 mean. C10: C1 and C4 under Workload-Aware.
 
 \textbf{Benchmark.} Required: 10-module all-AND graphs from the authors'
@@ -263,9 +264,9 @@ H2 \; Alperen & Baselines, protocol, statistics, sensitivity runs. Tests C6,
 with C4/C5 as plug-in checks and C10 as a control. Supported if the interval
 after a change in a fixed direction lies below zero and it costs at most .5/task more
 under constant reliability. Contradicted if changes significantly raise cost.\\
-H3 \; \.{I}brahim & Planner, cost model, B3 revision and runtime. Tests C7
-and C8, with C9 as an ablation. Supported if, in a fixed price setting, B3 is
-significantly cheaper than the equally informed comparison, without a
+H3 \; \.{I}brahim & Planner, cost model, B3 revision and runtime. Tests C7;
+C8 and C9 are secondary. Supported if, in a fixed price setting, B3 choosing
+when to audit is significantly cheaper than B3 on a fixed schedule, without a
 detected success loss. Contradicted if never cheaper in any setting.\\
 \bottomrule
 \end{tabularx}
@@ -294,24 +295,23 @@ Dec 25--30 & Failure analysis, report, presentation rehearsal. & all\\
 \end{tabularx}
 \end{center}
 
-Each owner in Section~6 designs, runs and analyzes their experiment. All
-members review the decision log and can explain the whole design, not only
-their own part.
+Owners design, run and analyze their tests; all members can explain the
+whole design.
 
 \textbf{Gate and fallback.} If B3 misses the gate on December 13, the planner
 keeps only the audit decision, and the plug-in rule
 chooses queries and executions, in real and simulated tasks. This
-keeps the audit planner, tests H3 through C7
-alone, and drops the claim of better query planning (C8 is reported as
-negative). The final test needs about 42 CPU-hours, 40 of them for B3's five
+keeps the audit planner and the H3 test (C7) and drops the claim of better
+query planning (C8 is then not evaluated). The final test needs about 42 CPU-hours, 40 of them for B3's five
 versions (measured in development), or 5--6 hours on 8 workers. If
 it takes longer, we first reduce samples, candidate queries or simulated
 decisions per task; dropping the planner would remove the contribution.
 
 \textbf{Limitations.} We simulate one person and a perfect checker and
 assume independent errors and calibrated confidences, so results may not
-carry over to real users. Audits may not repay their price when reliability
-is constant or queries are cheap.
+carry over to real users. Results cover all-AND graphs; OR and mixed graphs
+are optional because their success estimate is not validated. Audits may not
+repay their price when reliability is constant or queries are cheap.
 
 \clearpage
 \begin{thebibliography}{9}

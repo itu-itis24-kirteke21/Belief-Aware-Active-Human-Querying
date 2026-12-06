@@ -1,5 +1,8 @@
 """Roadmap 04 regression and integration checks."""
 
+# These tests check the planner's private sampling helpers directly.
+# pylint: disable=protected-access
+
 from dataclasses import replace
 
 import numpy as np
@@ -139,6 +142,55 @@ def test_old_label_uses_acquisition_history_for_windowed_planning():
     history = {}
     planner._old_label(record, view, 0.9, np.random.default_rng(0), history)
     assert history[record.task] == pytest.approx(0.4)
+
+
+def stationary_planner() -> RolloutPlanner:
+    return RolloutPlanner(BetaBelief(9.0, 1.0), (graph(),), 3, RolloutSettings())
+
+
+def test_disagreeing_answers_at_one_snapshot_are_never_both_right():
+    """D36: past answers at one input snapshot share one hidden correct value."""
+    said_yes = AnswerRecord(0, 0, "action", (("state", True),), True)
+    said_no = replace(said_yes, record_id=1, answer=False)
+    view = StreamView(1, 0, 3, (said_yes, said_no), (), True)
+    planner = stationary_planner()
+    for seed in range(50):
+        random = np.random.default_rng(seed)
+        memo: tuple[dict, dict] = ({}, {})
+        labels = [
+            planner._old_label(record, view, 0.9, random, *memo)
+            for record in (said_yes, said_no)
+        ]
+        assert labels.count(True) == 1
+
+
+def test_real_audit_fixes_the_snapshot_value():
+    """An audit result at the snapshot determines every other label there."""
+    wrong_yes = AnswerRecord(0, 0, "action", (("state", True),), True)
+    said_no = replace(wrong_yes, record_id=1, answer=False)
+    view = StreamView(
+        2, 0, 3, (wrong_yes, said_no), (AuditResult(wrong_yes, False, 1),), True
+    )
+    planner = stationary_planner()
+    for seed in range(20):
+        label = planner._old_label(
+            said_no, view, 0.9, np.random.default_rng(seed), {}, {}
+        )
+        assert label
+
+
+def test_current_task_answer_is_judged_against_the_sampled_world():
+    """An answer from the current task agrees with the world the rollout ran."""
+    state = observation()
+    record = replace(state.stream.records[0], task=state.stream.task)
+    state = replace(state, stream=replace(state.stream, records=(record,)))
+    planner = stationary_planner()
+    for seed in range(20):
+        world = _World.from_observation(state, 0.7, np.random.default_rng(seed))
+        label = planner._hidden_label(
+            record, state.stream, world, 0.7, np.random.default_rng(seed), ({}, {})
+        )
+        assert label == (record.answer == world.targets[world.record_key(record)])
 
 
 def test_real_runner_exposes_public_actions_and_charges_uniform_audit():

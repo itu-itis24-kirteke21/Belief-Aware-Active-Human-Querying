@@ -680,3 +680,75 @@ settles the driver change that D31 left open.
   error.
 - **Evidence:** `docs/baselines/README.md` (bias check); `proposal/Proposal.tex`,
   Proposed Method, Belief.
+
+## D36. One hidden correct value per input snapshot in B3's audit simulation (2026-12-06)
+
+- **Decision:** When B3 simulates an audit of a real answer, it no longer
+  draws that answer's correctness on its own, with probability ρ. All
+  answers about one module at one input tuple in one task share one hidden
+  correct value:
+  - a real audit of any answer there fixes it;
+  - otherwise it is drawn given all answers there and the task's
+    reliability draw (the window's belief for the windowed model).
+
+  Each label is whether the answer equals that value. Answers from the
+  current task are judged against the sampled current world, whose outcome
+  the rollout already simulated. Code: `experiments/rollout.py`
+  (`_snapshot_target`, `_old_label`, `_hidden_label`). Tests:
+  `tests/test_rollout.py`, the three D36 tests.
+- **Status:** agreed (pending team: İbrahim owns the planner). Furkan,
+  2026-12-06.
+- **Why:** A reviewer noted that drawing past answers' correctness
+  independently can give contradictory results. This was a real error.
+  Answers at one input tuple are common, because votes accumulate by
+  asking again. Two answers that disagreed could both come out right, and
+  each of them should be right with probability 1/2, not ρ. The bug only
+  affects B3's planning; the simulator and B0-B2 are unchanged. The
+  development run (`2b6e69e`) used the old rule.
+- **Evidence:** `docs/rollout/README.md`, "Historical audits and drift";
+  `proposal/Proposal.tex`, Section 5.
+
+## D37. Proposal response to the second review (2026-12-06)
+
+- **Decision:**
+  - **H3's main test is C7.** C7 compares B3 choosing when to audit with
+    B3 on a fixed schedule, using the same planner and belief. C8 (query
+    planning) and C9 are secondary. H3 now reads: "in some price settings,
+    choosing when to audit by the audit's effect on later decisions costs
+    less than auditing on a fixed schedule". This replaces "supported by
+    C7 or C8" (D25, D29, D32).
+  - **Fallback:** if B3 misses the gate, C8 is "not evaluated", not
+    "reported as negative". In the fallback, controlled B3 does not audit
+    and uses the plug-in rule for queries, so C8 would be zero by
+    construction.
+  - **Clarifications:**
+    - Controlled runs: methods neither audit nor pay for audits, and the
+      collector's audit cost is reported once.
+    - Downstream modules use their fixed confidence c_i when no answer
+      applies.
+    - Section 5 now gives:
+      - the immediate cost c(s, a, o_n);
+      - the reference rule's costs, C_E = L(1 − P̂) and
+        C_i = q_i + L(1 − P̂ max(c_i, ρ̂)/c_i) with L = 1 + λ/n;
+      - the truncation cost min(C_E, min_i C_i).
+    - The reproduction names its four metrics and its criterion (plotted
+      precision, fixed in advance).
+    - Limitations: results cover all-AND graphs; OR and mixed graphs stay
+      optional (their success estimate is not validated).
+  - **Not adopted:** tuning Query-Until-Confident's stopping threshold or
+    adding a cost-aware plug-in baseline. B0-B2 share the same rule and
+    threshold, so H1 and H2 compare like with like. The rule's cost
+    blindness is already documented (D14). With C7 as H3's main test, B3's
+    cost-aware queries no longer confound H3.
+  - **Not adopted:** a results table in Section 3. It does not fit in
+    5 pages, and the values are in `docs/reproduction_f6/README.md`.
+  - To stay at 5 pages:
+    - "These are hypotheses, not results" was cut;
+    - the owner sentence in Section 7 is shorter;
+    - Section 5's simulation paragraph was merged.
+- **Status:** agreed (pending team: the H3 change needs İbrahim). Furkan,
+  2026-12-06.
+- **Why:** The second review's items. Furkan asked to address those that
+  matter and to skip the rest.
+- **Evidence:** `proposal/Proposal.tex`, Sections 3-7;
+  `docs/baselines/README.md`, H3 criterion.

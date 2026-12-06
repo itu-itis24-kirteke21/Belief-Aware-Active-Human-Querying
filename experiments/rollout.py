@@ -47,6 +47,39 @@ def _combine(answers: list[bool], reliability: float) -> tuple[bool, float]:
     return bool(value), confidence
 
 
+def _draw_target(
+    answers: list[bool], reliability: float, random: np.random.Generator
+) -> bool:
+    """Draw a hidden correct bit given answers about it, at fixed reliability."""
+    if reliability < 0.5:
+        answers = [not answer for answer in answers]
+    bit, confidence = _combine(answers, max(reliability, 1 - reliability))
+    return bit if random.random() < confidence else not bit
+
+
+Snapshot = tuple[int, str, tuple[tuple[str, object], ...]]
+
+
+def _snapshot(record: AnswerRecord) -> Snapshot:
+    return (record.task, record.module, record.inputs)
+
+
+def _snapshot_target(
+    key: Snapshot, view: StreamView, reliability: float, random: np.random.Generator
+) -> bool:
+    """One hidden correct value for every past answer at one input snapshot (D36).
+
+    A real audit of any answer at the snapshot fixes the value. Otherwise it
+    is drawn given all answers there, so answers that disagree can never both
+    be right.
+    """
+    for audit in view.audits:
+        if _snapshot(audit.record) == key:
+            return bool(audit.record.answer) == audit.correct
+    answers = [bool(r.answer) for r in view.records if _snapshot(r) == key]
+    return _draw_target(answers, reliability, random)
+
+
 @dataclass
 class _World:
     """One sampled task. Opaque bits are consistent for each exact input tuple."""
@@ -75,13 +108,9 @@ class _World:
     ) -> "_World":
         graph, outputs = observation.graph, observation.outputs
         world = cls(graph, outputs[0], random, reliability)
-        indices = {name: index for index, name in enumerate(graph.names)}
         for record in observation.stream.records:
             if record.task == observation.stream.task:
-                key = (
-                    indices[record.module],
-                    tuple((name, bool(value)) for name, value in record.inputs),
-                )
+                key = world.record_key(record)
                 world.answers.setdefault(key, []).append(bool(record.answer))
         for node in range(1, len(outputs)):
             key = world.context(node, outputs)
@@ -89,18 +118,23 @@ class _World:
                 world.raw[key] = outputs[node]
         return world
 
+    def record_key(self, record: AnswerRecord) -> Context:
+        """The context of an answer recorded in this task's graph."""
+        return (
+            self.graph.names.index(record.module),
+            tuple((name, bool(value)) for name, value in record.inputs),
+        )
+
     def target(self, key: Context) -> bool:
         if key not in self.targets:
             if key in self.answers:
                 # Model the local bit conditional on human observations at
                 # fixed rho. These observations do not update the Beta belief.
-                answers = self.answers[key]
-                if self.reliability < 0.5:
-                    answers = [not answer for answer in answers]
-                bit, confidence = _combine(
-                    answers, max(self.reliability, 1 - self.reliability)
+                self.targets[key] = _draw_target(
+                    self.answers[key], self.reliability, self.random
                 )
-            elif key in self.raw:
+                return self.targets[key]
+            if key in self.raw:
                 bit, confidence = self.raw[key], self.graph.confidence[key[0]]
             else:
                 bit, confidence = True, 0.5
@@ -273,7 +307,13 @@ class RolloutPlanner:
         rho: float,
         random: np.random.Generator,
         by_task: dict[int, float],
+        targets: dict[Snapshot, bool] | None = None,
     ) -> bool:
+        """Whether a past-task answer was right, in one sampled future.
+
+        The reliability is drawn once per task. All answers at one input
+        snapshot share one hidden correct value, cached in `targets` (D36).
+        """
         if record.task not in by_task:
             # Stationary joint draw, or a local acquisition-time predictive
             # belief for drift. Only labels already known are eligible.
@@ -293,7 +333,30 @@ class RolloutPlanner:
                     if self.config.belief_mode == "sample"
                     else a / (a + b)
                 )
-        return bool(random.random() < by_task[record.task])
+        cache = {} if targets is None else targets
+        key = _snapshot(record)
+        if key not in cache:
+            cache[key] = _snapshot_target(key, view, by_task[record.task], random)
+        return bool(record.answer) == cache[key]
+
+    def _hidden_label(
+        self,
+        record: AnswerRecord,
+        start: StreamView,
+        current: _World,
+        rho: float,
+        random: np.random.Generator,
+        memo: tuple[dict[int, float], dict[Snapshot, bool]],
+    ) -> bool:
+        """Simulated audit label of a real answer the planner cannot see.
+
+        An answer from the current task is judged against the sampled current
+        world, whose outcome the rollout already simulated; older answers use
+        their snapshot's hidden value (D36).
+        """
+        if record.task == start.task:
+            return bool(record.answer) == current.target(current.record_key(record))
+        return self._old_label(record, start, rho, random, *memo)
 
     def _trajectory(
         self,
@@ -305,9 +368,10 @@ class RolloutPlanner:
     ) -> float:
         start = observation.stream
         world = _World.from_observation(observation, rho, random)
+        current = world
         # Preserve outcomes sampled for new records if they become audit-eligible.
         known: dict[int, bool] = {}
-        historical: dict[int, float] = {}
+        memo: tuple[dict[int, float], dict[Snapshot, bool]] = ({}, {})
         records = list(
             start.records[-1:]
             if self.audit_mode == "none"
@@ -365,7 +429,9 @@ class RolloutPlanner:
                     record = pool[int(random.integers(len(pool)))]
                     right = known.get(record.record_id)
                     if right is None:
-                        right = self._old_label(record, start, rho, random, historical)
+                        right = self._hidden_label(
+                            record, start, current, rho, random, memo
+                        )
                     audits.append(AuditResult(record, right, task))
                     total += observation.audit_cost
                 elif action == EXECUTE:

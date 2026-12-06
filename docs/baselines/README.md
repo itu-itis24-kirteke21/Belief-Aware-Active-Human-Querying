@@ -214,10 +214,11 @@ over master seeds, with 95% cluster-bootstrap intervals.
   0.5 per task. **Contradicted** if it is significantly positive after
   changes. The plug-in version (C4) is expected to depend on the direction
   of the change (D15). A result in only one direction is reported as such.
-- **H3 supported** if in C7 or C8, B3 is significantly cheaper than the
-  matched comparison in at least one cost regime, at success not
-  significantly lower. **Contradicted** if it is never cheaper in any
-  regime.
+- **H3 supported** if in C7, B3 choosing when to audit is significantly
+  cheaper than B3 on a fixed schedule in at least one cost regime, at
+  success not significantly lower. **Contradicted** if it is never cheaper
+  in any regime. C8 (query planning) and C9 are secondary (D37; this
+  replaces "C7 or C8").
 
 ## Cost accounting
 

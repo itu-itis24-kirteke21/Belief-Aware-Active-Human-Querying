@@ -37,10 +37,22 @@ for new responses and makes a separate draw for each old acquisition task.
 For an old record acquired at task j, it builds Beta parameters using only
 already-visible labels with acquisition indices in the window ending at j.
 Contemporaneous records share the resulting draw. This approximation can
-miss abrupt transitions or uncertainty correlations across cohorts, and
-deliberately omits indirect evidence for historical labels. An audit of a
-simulated response uses its saved label even if inputs or reliability later
-change. No simulated audit uses the evaluator's actual record correctness.
+miss abrupt transitions or uncertainty correlations across cohorts.
+
+Labels of old records are not drawn one record at a time (D36). All answers
+about one module at one input tuple in one task share one hidden correct
+value:
+- If any answer there has a real audit result, that result fixes the
+  value.
+- Otherwise the value is drawn given all answers there and the task's
+  reliability draw, as `_World.target` does for the current task.
+
+Each label is then whether the record's answer equals that value, so two
+answers that disagree are never both right. Records from the current task
+are judged against the sampled current world, whose outcome the rollout
+already simulated. An audit of a simulated response uses its saved label
+even if inputs or reliability later change. No simulated audit uses the
+evaluator's actual record correctness.
 
 ### Horizon, reference policy and prices
 
