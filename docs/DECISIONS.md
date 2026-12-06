@@ -696,8 +696,8 @@ settles the driver change that D31 left open.
   the rollout already simulated. Code: `experiments/rollout.py`
   (`_snapshot_target`, `_old_label`, `_hidden_label`). Tests:
   `tests/test_rollout.py`, the three D36 tests.
-- **Status:** agreed (pending team: İbrahim owns the planner). Furkan,
-  2026-12-06.
+- **Status:** decided. Furkan, 2026-12-06; İbrahim, owner of the planner,
+  confirmed on 2026-12-06.
 - **Why:** A reviewer noted that drawing past answers' correctness
   independently can give contradictory results. This was a real error.
   Answers at one input tuple are common, because votes accumulate by
@@ -746,8 +746,8 @@ settles the driver change that D31 left open.
     - "These are hypotheses, not results" was cut;
     - the owner sentence in Section 7 is shorter;
     - Section 5's simulation paragraph was merged.
-- **Status:** agreed (pending team: the H3 change needs İbrahim). Furkan,
-  2026-12-06.
+- **Status:** decided. Furkan, 2026-12-06; İbrahim, owner of H3, confirmed
+  on 2026-12-06.
 - **Why:** The second review's items. Furkan asked to address those that
   matter and to skip the rest.
 - **Evidence:** `proposal/Proposal.tex`, Sections 3-7;
