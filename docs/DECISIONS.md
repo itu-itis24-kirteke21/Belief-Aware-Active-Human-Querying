@@ -657,3 +657,26 @@ settles the driver change that D31 left open.
   contradicts "B0 never audits" and D21. It now reads "collected by a
   separate run that queries like tuned B0 and audits on B1's schedule",
   which is the collector of D21 (`experiments/final_evaluation.py`).
+
+## D35. The Beta belief is an approximate posterior (2026-12-06)
+
+- **Decision:** Section 4 no longer calls the Beta belief the exact
+  posterior. It now says the belief is an approximate posterior. It would be
+  exact for constant reliability only if each audited answer were right with
+  probability ρ however it was chosen. Two things break this:
+  - the audit pool depends on correctness: wrong answers prompt more
+    questions;
+  - B3's audit timing uses observations the belief ignores (failures, steps
+    left, confidences), and these depend on ρ.
+  The claim that adaptive timing "is a data-dependent stopping rule and keeps
+  it exact" is removed. That argument holds only when timing depends on the
+  audit labels alone. Methods, code and the label-gap report are unchanged.
+- **Status:** decided. Furkan, 2026-12-06.
+- **Why:** A reviewer noted that adaptive auditing can cause selection bias,
+  so the exact-posterior claim is not mathematically correct. The proposal
+  already reported a label gap, which contradicted the claim. Uniform
+  selection leaves a small positive gap: B1 +0.003 / +0.012 / +0.017 and
+  B2 +0.023 to +0.032 at 0.6, 0.7 and 0.9, about the size of the sampling
+  error.
+- **Evidence:** `docs/baselines/README.md` (bias check); `proposal/Proposal.tex`,
+  Proposed Method, Belief.

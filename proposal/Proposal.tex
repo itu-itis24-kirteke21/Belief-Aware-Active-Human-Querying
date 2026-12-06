@@ -140,15 +140,15 @@ $\operatorname{Beta}(\alpha_0+\sum y,\beta_0+\sum(1-y))$, where $y=1$ if an
 audited answer was right. No method uses three other signals: unaudited
 answers (their agreement already sets the vote confidence), agreement with
 robot outputs (it would reveal module internals), and task outcomes (errors
-can cancel, and a failed execution reveals the correct action). For constant
-reliability this is the exact posterior if answers are right independently
-with probability $\rho$ and the audited answer is chosen independently of
-whether it was right; choosing when to audit is a data-dependent stopping
-rule and keeps it exact. Auditing the newest answer first broke the second
-condition (audited answers right in 99\% of cases at true reliability .90,
-74\% at .60); a random draw cut this gap below .04. Audit timing can still
-favor some answers, so the evaluator reports the label gap (accuracy of
-audited minus all answers) in every setting. Under drift, a window over
+can cancel, and a failed execution reveals the correct action). The belief
+is an approximate posterior. It would be exact for constant reliability if
+each audited answer were right with probability $\rho$ however it was chosen,
+but the pool depends on correctness (wrong answers prompt more questions) and
+audit timing uses observations the belief ignores. Auditing the newest answer
+first broke this badly (audited answers 99\% right at true reliability .90,
+74\% at .60); a random draw cut this gap below .04. The
+evaluator reports this label gap (accuracy of audited minus all answers) in
+every setting. Under drift, a window over
 recent tasks is a heuristic.
 
 \textbf{Objective.} A stream is a sequence of tasks $k$, each with at most 40
