@@ -217,7 +217,7 @@ schedule, or the belief's mean instead of a sampled $\rho$. Two diagnostics
 use hidden information: the oracle (true reliability) and the best B0 per
 scenario. In end-to-end runs each method buys its own audits; in controlled
 runs every method gets the same audit results at the same tasks, collected
-once by tuned B0 on a fixed schedule.
+by a separate run that queries like tuned B0 and audits on B1's schedule.
 
 \textbf{Contrasts} (cost per task; negative favors the first method).
 C1--C3 (H1, end-to-end): B1 minus tuned B0, minus each fixed B0, and minus

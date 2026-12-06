@@ -652,3 +652,8 @@ settles the driver change that D31 left open.
 - **Why:** Furkan asked for a proposal that is easier to read, and gave the
   introduction as the model.
 - **Evidence:** `proposal/Proposal.tex`, all sections.
+- **Correction (2026-12-06):** The reworded Methods said the controlled
+  runs' audits were "collected once by tuned B0 on a fixed schedule". That
+  contradicts "B0 never audits" and D21. It now reads "collected by a
+  separate run that queries like tuned B0 and audits on B1's schedule",
+  which is the collector of D21 (`experiments/final_evaluation.py`).
