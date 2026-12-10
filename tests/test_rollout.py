@@ -8,17 +8,30 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from experiments.baselines import Baseline, BetaBelief, FixedAuditSchedule
-from experiments.protocol import DEVELOPMENT, StreamSettings, run_stream, stationary
+from experiments.baselines import Baseline, BetaBelief, FixedAuditSchedule, FixedBelief
+from experiments.protocol import (
+    DEVELOPMENT,
+    StreamSettings,
+    _graph_query,
+    abrupt,
+    run_stream,
+    stationary,
+)
 from experiments.rollout import (
     RolloutPlanner,
     RolloutSettings,
+    _observed_confidence,
     _reference,
     _World,
     audit_pool,
+    confident,
+    fresh_round,
+    graph_query_pick,
+    plug_in_action,
 )
 from experiments.rollout_state import AUDIT, EXECUTE, Action, GraphView, PlanningView
-from experiments.task_stream import AnswerRecord, AuditResult, StreamView
+from experiments.task_runner import make_task_graph, run_task
+from experiments.task_stream import AnswerRecord, AuditResult, StreamView, TaskStream
 
 
 def graph(confidence: float = 0.55, query_cost: float = 0.01) -> GraphView:
@@ -226,10 +239,6 @@ def test_real_runner_exposes_public_actions_and_charges_uniform_audit():
 
 
 def test_equal_public_observations_do_not_reveal_the_hidden_schedule():
-    from experiments.protocol import _graph_query
-    from experiments.task_runner import make_task_graph, run_task
-    from experiments.task_stream import TaskStream
-
     planner = RolloutPlanner(
         BetaBelief(3.0, 1.0), (graph(),), 123, RolloutSettings(samples=4)
     )
@@ -264,3 +273,193 @@ def test_equal_public_observations_do_not_reveal_the_hidden_schedule():
         return public
 
     assert observe(0.6) == observe(0.9)
+
+
+# The fallback (D38): B3 decides only when to audit; the plug-in rule
+# (GraphQuery with Query-Until-Confident or its Workload-Aware variant)
+# makes every query and execution, in the real task and in the rollouts.
+
+
+def test_graph_query_pick_matches_graph_query_strategy():
+    """The rollouts' GraphQuery picks the real strategy's module, ties included."""
+    rng = np.random.default_rng(5)
+    for trial in range(40):
+        task_graph = make_task_graph(
+            np.random.default_rng(trial),
+            num_modules=6,
+            query_cost=float(rng.choice([0.08, 0.32])),
+        )
+        task_graph.root.set_state(True)
+        view = GraphView.observe(task_graph)
+        # Repeated levels give ties; 0.68 and 0.92 put 1 - c next to q.
+        levels = [0.1, 0.5, 0.68, 0.9, 0.92, 1.0] if trial % 2 else [rng.random()]
+        confidence = [1.0] + [float(rng.choice(levels)) for _ in view.names[1:]]
+        name, _, _ = _graph_query().get_expert_query_module(
+            task_graph, {}, dict(zip(task_graph.topo_order, confidence))
+        )
+        assert name == view.names[graph_query_pick(view, confidence)]
+
+
+def plug_in_controller(rule, estimate):
+    """A controller that takes the rollouts' plug-in action at every step."""
+
+    def control(view: PlanningView) -> Action:
+        confidence = _observed_confidence(view, estimate)
+        query_next = fresh_round(view) or not confident(confidence)
+        return plug_in_action(rule, view.graph, confidence, estimate, query_next)
+
+    return control
+
+
+def without_method(rows):
+    return [{k: v for k, v in r.items() if k not in ("method", "cpu_s")} for r in rows]
+
+
+@pytest.mark.parametrize("rule", ["conservative", "balanced-2"])
+def test_simulated_plug_in_rule_takes_the_real_rules_decisions(rule):
+    """The rule the fallback simulates asks the same modules and executes at
+    the same steps as run_task's rule, so the answers and costs match."""
+    for query_cost, estimate in ((0.08, 0.6), (0.32, 0.9), (0.32, 0.6)):
+        settings = StreamSettings(rule=rule, query_cost=query_cost, horizon=20)
+        for seed in range(2):
+            method = Baseline("plug-in", FixedBelief(estimate), None)
+            scenario = stationary(0, "test", 0.7, 4)
+            real = run_stream(method, scenario, settings, DEVELOPMENT, seed)
+            simulated = run_stream(
+                method,
+                scenario,
+                settings,
+                DEVELOPMENT,
+                seed,
+                controller=plug_in_controller(rule, estimate),
+            )
+            assert without_method(real.rows) == without_method(simulated.rows)
+            assert real.records == simulated.records
+
+
+@pytest.mark.parametrize("rule", ["conservative", "balanced-2"])
+def test_audit_planner_with_b2s_schedule_reproduces_b2(rule):
+    """With the same audits, an audit planner leaves B2's queries and
+    executions unchanged: same state and belief, same decisions."""
+    schedule = FixedAuditSchedule(1)
+    belief = BetaBelief.from_mean(0.9, 10, window=5)
+    scenario = abrupt(4, "drop", 0.9, 0.6, 3, 6)
+    settings = StreamSettings(rule=rule, query_cost=0.16, audit_cost=0.08)
+    b2 = run_stream(
+        Baseline("B2", belief, schedule), scenario, settings, DEVELOPMENT, 3
+    )
+    planned = run_stream(
+        Baseline("B3-audit-only", belief, None),
+        scenario,
+        settings,
+        DEVELOPMENT,
+        3,
+        audit_planner=lambda view: schedule(view.stream),
+    )
+    assert b2.audits and b2.audits == planned.audits
+    assert without_method(b2.rows) == without_method(planned.rows)
+    assert b2.records == planned.records
+
+
+def audit_only_planner(belief: BetaBelief | None = None) -> RolloutPlanner:
+    return RolloutPlanner(
+        belief or BetaBelief(1.0, 1.0),
+        (graph(),),
+        31,
+        RolloutSettings(samples=64),
+        audit_mode="audit-only",
+        fixed=FixedAuditSchedule(0),
+    )
+
+
+def test_audit_only_buys_an_audit_that_unblocks_the_rule():
+    """At the belief floor (0.5) one answer never makes Query-Until-Confident
+    confident, so the task times out; a right label lets the rule execute."""
+    assert audit_only_planner().wants_audit(observation())
+
+
+def test_audit_only_declines_an_expensive_audit():
+    planner = audit_only_planner()
+    assert not planner.wants_audit(replace(observation(), audit_cost=100.0))
+
+
+def test_audit_only_never_audits_with_an_empty_pool():
+    planner = audit_only_planner()
+    state = observation()
+    closed = replace(state, stream=replace(state.stream, records=(), can_audit=False))
+    assert not planner.wants_audit(closed)
+    # Only answers of the current task: Audit is offered but the pool is empty.
+    current = replace(state.stream.records[0], task=state.stream.task)
+    early = replace(state, stream=replace(state.stream, records=(current,)))
+    assert not planner.wants_audit(early)
+    # The last step is left for an execution.
+    last = replace(state, stream=replace(state.stream, steps_used=2))
+    assert not planner.wants_audit(last)
+
+
+def test_audit_only_mode_is_used_only_as_an_audit_planner():
+    planner = audit_only_planner()
+    with pytest.raises(ValueError):
+        planner(observation())
+    with pytest.raises(ValueError):
+        replace(planner, audit_mode="adaptive").wants_audit(observation())
+    with pytest.raises(ValueError):
+        replace(planner, rule="greedy")
+    with pytest.raises(ValueError):
+        run_stream(
+            Baseline("B3-audit-only", planner.belief, None),
+            stationary(0, "test", 0.9, 2),
+            StreamSettings(num_modules=4, num_failures=1, horizon=4),
+            DEVELOPMENT,
+            0,
+            replay=None,
+            controller=lambda view: EXECUTE,
+            audit_planner=planner.wants_audit,
+        )
+
+
+def test_audit_only_planner_runs_a_stream():
+    settings = StreamSettings(num_modules=5, num_failures=2, horizon=8)
+    belief = BetaBelief.from_mean(0.9, 2, window=3)
+    planner = RolloutPlanner(
+        belief,
+        (graph(),),
+        7,
+        RolloutSettings(samples=2, steps_per_task=3),
+        audit_mode="audit-only",
+    )
+    run = run_stream(
+        Baseline("B3-audit-only", belief, None),
+        abrupt(4, "drop", 0.9, 0.6, 2, 4),
+        settings,
+        DEVELOPMENT,
+        0,
+        audit_planner=planner.wants_audit,
+    )
+    assert len(run.rows) == 4
+    assert run.rows[0]["n_audits"] == 0
+    assert all(
+        row["n_audits"] <= (settings.max_audits_per_task or 0) for row in run.rows
+    )
+    assert all(row["timesteps"] <= settings.horizon for row in run.rows)
+
+
+def test_keyed_world_draws_do_not_depend_on_their_order():
+    """The fallback's two branches see one world whatever they ask first."""
+    structure = GraphView(
+        ("state", "A", "action"),
+        ((), (0,), (1,)),
+        (1.0, 0.6, 0.6),
+        (0.0, 0.1, 0.1),
+    )
+    keys = [(1, (("state", True),)), (2, (("A", False),)), (2, (("A", True),))]
+
+    def draws(order):
+        world = _World(structure, True, np.random.default_rng(0), 0.7, keyed=99)
+        for key in order:
+            world.robot_bit(key)
+            world.query(key)
+            world.query(key)
+        return {k: (world.targets[k], world.raw[k], world.answers[k]) for k in keys}
+
+    assert draws(keys) == draws(keys[::-1])

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field, replace
 from math import prod
-from typing import Literal
+from typing import Literal, Sequence, get_args
 
 import numpy as np
 
@@ -11,8 +11,15 @@ from experiments.rollout_state import AUDIT, EXECUTE, Action, GraphView, Plannin
 from experiments.task_stream import AnswerRecord, AuditResult, StreamView
 from modular_query.module_graph import combine_expert_answers
 
-AuditMode = Literal["adaptive", "fixed", "none"]
+# "audit-only" is the fallback (D38): the planner decides only when to audit.
+AuditMode = Literal["adaptive", "fixed", "none", "audit-only"]
+# The plug-in rules the fallback can simulate (task_runner.VARIANTS).
+PlugInRule = Literal["conservative", "balanced-2"]
 Context = tuple[int, tuple[tuple[str, bool], ...]]
+
+# Query-Until-Confident executes once 1 - prod(c) is below this
+# (ConservativeTerminationCondition(thresh=0.5) in task_runner).
+QUC_THRESHOLD = 0.5
 
 
 @dataclass(frozen=True)
@@ -47,14 +54,39 @@ def _combine(answers: list[bool], reliability: float) -> tuple[bool, float]:
     return bool(value), confidence
 
 
+def _target_given(answers: list[bool], reliability: float, uniform: float) -> bool:
+    """The hidden correct bit given answers about it, at fixed reliability,
+    for a uniform draw in [0, 1)."""
+    if reliability < 0.5:
+        answers = [not answer for answer in answers]
+    bit, confidence = _combine(answers, max(reliability, 1 - reliability))
+    return bit if uniform < confidence else not bit
+
+
 def _draw_target(
     answers: list[bool], reliability: float, random: np.random.Generator
 ) -> bool:
     """Draw a hidden correct bit given answers about it, at fixed reliability."""
-    if reliability < 0.5:
-        answers = [not answer for answer in answers]
-    bit, confidence = _combine(answers, max(reliability, 1 - reliability))
-    return bit if random.random() < confidence else not bit
+    return _target_given(answers, reliability, random.random())
+
+
+_MASK = 2**64 - 1
+
+
+def _mix(value: int) -> int:
+    """SplitMix64's finalizer: a fast 64-bit hash, stable across runs."""
+    value = (value + 0x9E3779B97F4A7C15) & _MASK
+    value = ((value ^ (value >> 30)) * 0xBF58476D1CE4E5B9) & _MASK
+    value = ((value ^ (value >> 27)) * 0x94D049BB133111EB) & _MASK
+    return value ^ (value >> 31)
+
+
+def _keyed_uniform(seed: int, *parts: int) -> float:
+    """A uniform draw in [0, 1) fixed by seed and parts, in any draw order."""
+    value = seed
+    for part in parts:
+        value = _mix(value ^ part)
+    return (value >> 11) / 2**53
 
 
 Snapshot = tuple[int, str, tuple[tuple[str, object], ...]]
@@ -82,7 +114,12 @@ def _snapshot_target(
 
 @dataclass
 class _World:
-    """One sampled task. Opaque bits are consistent for each exact input tuple."""
+    """One sampled task. Opaque bits are consistent for each exact input tuple.
+
+    With keyed set (the fallback), every draw is fixed by the snapshot it is
+    about, not by the order of draws: two branches with the same seed see
+    the same world even after their decisions differ.
+    """
 
     graph: GraphView
     root: bool
@@ -91,6 +128,17 @@ class _World:
     answers: dict[Context, list[bool]] = field(default_factory=dict)
     raw: dict[Context, bool] = field(default_factory=dict)
     targets: dict[Context, bool] = field(default_factory=dict)
+    keyed: int | None = None
+
+    def _uniform(self, key: Context, purpose: int, index: int = 0) -> float:
+        """A uniform draw for one purpose (0: hidden value, 1: robot error,
+        2: the index-th answer's correctness) at one snapshot."""
+        if self.keyed is None:
+            return float(self.random.random())
+        inputs = 0
+        for _, value in key[1]:
+            inputs = 2 * inputs + int(value)
+        return _keyed_uniform(self.keyed, key[0], inputs, purpose, index)
 
     def context(self, node: int, outputs: list[bool] | tuple[bool, ...]) -> Context:
         return (
@@ -130,22 +178,24 @@ class _World:
             if key in self.answers:
                 # Model the local bit conditional on human observations at
                 # fixed rho. These observations do not update the Beta belief.
-                self.targets[key] = _draw_target(
-                    self.answers[key], self.reliability, self.random
+                # A query draws it before adding its answer, so it is always
+                # conditioned on the real answers only.
+                self.targets[key] = _target_given(
+                    self.answers[key], self.reliability, self._uniform(key, 0)
                 )
                 return self.targets[key]
             if key in self.raw:
                 bit, confidence = self.raw[key], self.graph.confidence[key[0]]
             else:
                 bit, confidence = True, 0.5
-            self.targets[key] = bit if self.random.random() < confidence else not bit
+            self.targets[key] = bit if self._uniform(key, 0) < confidence else not bit
         return self.targets[key]
 
     def robot_bit(self, key: Context) -> bool:
         if key not in self.raw:
             target = self.target(key)
             self.raw[key] = target ^ bool(
-                self.random.random() >= self.graph.confidence[key[0]]
+                self._uniform(key, 1) >= self.graph.confidence[key[0]]
             )
         return self.raw[key]
 
@@ -165,7 +215,8 @@ class _World:
 
     def query(self, key: Context) -> tuple[bool, bool]:
         target = self.target(key)
-        right = bool(self.random.random() < self.reliability)
+        index = len(self.answers.get(key, ()))
+        right = bool(self._uniform(key, 2, index) < self.reliability)
         answer = target if right else not target
         self.answers.setdefault(key, []).append(answer)
         return answer, right
@@ -232,6 +283,93 @@ def _observed_confidence(observation: PlanningView, reliability: float) -> list[
     return confidence
 
 
+def graph_query_pick(graph: GraphView, confidence: Sequence[float]) -> int:
+    """The module GraphQuery asks about, on an all-AND graph.
+
+    Reproduces GraphQueryStrategy with workload_eps = 1 (protocol's
+    _graph_query). For each forced module, its A* path pays, module by
+    module in topological order, the cheaper of the autonomous cost 1 - c
+    and the query cost q, but must query the forced module. The cheapest
+    such path (the first on ties, with the same float sums) is kept, and its
+    first query is asked: the forced module, unless an earlier module's
+    query is strictly cheaper than 1 - c.
+    """
+    nodes = range(1, len(confidence))
+    autonomous = [1 - c for c in confidence]
+    query = graph.query_costs
+    best, best_cost = 1, float("inf")
+    for forced in nodes:
+        cost = 0.0
+        for node in nodes:
+            cost += (
+                query[node] if node == forced else min(autonomous[node], query[node])
+            )
+        if cost < best_cost:
+            best, best_cost = forced, cost
+    return next(n for n in nodes if n == best or query[n] < autonomous[n])
+
+
+def workload_pick(
+    graph: GraphView, confidence: Sequence[float], estimate: float
+) -> int | None:
+    """The module Query-Until-Confident-Workload-Aware asks about, or None.
+
+    ModularPolicy's balanced-2 variant with skip_unworthy_queries (the
+    StreamSettings default): GraphQuery proposes a module; if the gain
+    estimate - c is below its query cost, the module counts as certain and
+    GraphQuery is asked again, until a module is worth its cost (query it)
+    or a refused one comes back (execute).
+    """
+    masked = list(confidence)
+    refused: set[int] = set()
+    while True:
+        node = graph_query_pick(graph, masked)
+        if node in refused:
+            return None
+        if estimate - confidence[node] >= graph.query_costs[node]:
+            return node
+        refused.add(node)
+        masked[node] = 1.0
+
+
+def confident(confidence: Sequence[float]) -> bool:
+    """Query-Until-Confident's stop test after a query: 1 - prod(c) < 0.5."""
+    return 1 - prod(confidence[1:]) < QUC_THRESHOLD
+
+
+def plug_in_action(
+    rule: str,
+    graph: GraphView,
+    confidence: Sequence[float],
+    estimate: float,
+    query_next: bool,
+) -> Action:
+    """The plug-in rule's next action, as run_task takes it for B0-B2.
+
+    rule is one of PlugInRule. estimate is the assumed reliability (the
+    belief's clipped mean). Query-Until-Confident asks GraphQuery's module
+    while query_next, else executes; query_next is true at a round's start
+    (a task's start or a failed execution) and after a query whose answer
+    left the stop test false. Workload-Aware queries a module worth its
+    cost, else executes.
+    """
+    if rule == "balanced-2":
+        node = workload_pick(graph, confidence, estimate)
+        return EXECUTE if node is None else Action("query", node)
+    if query_next:
+        return Action("query", graph_query_pick(graph, confidence))
+    return EXECUTE
+
+
+def fresh_round(observation: PlanningView) -> bool:
+    """Whether Query-Until-Confident must query before it may execute: no
+    query yet in this task, or an execution failed after the last one."""
+    view = observation.stream
+    return observation.failed_since_query or not any(
+        record.task == view.task for record in view.records
+    )
+
+
 @dataclass
 class RolloutPlanner:
     """The planner accepts only a copied, policy-visible observation."""
@@ -242,8 +380,19 @@ class RolloutPlanner:
     config: RolloutSettings = RolloutSettings()
     audit_mode: AuditMode = "adaptive"
     fixed: FixedAuditSchedule = FixedAuditSchedule(1)
+    # The stream's rule (StreamSettings.rule), one of PlugInRule; only
+    # "audit-only" uses it.
+    rule: str = "conservative"
+
+    def __post_init__(self) -> None:
+        if self.rule not in get_args(PlugInRule):
+            raise ValueError(f"The fallback cannot simulate the rule {self.rule!r}.")
 
     def __call__(self, observation: PlanningView) -> Action:
+        if self.audit_mode == "audit-only":
+            raise ValueError(
+                "An audit-only planner is an audit_planner: pass its wants_audit."
+            )
         view = observation.stream
         if view.horizon - view.steps_used == 1:
             return EXECUTE
@@ -252,25 +401,58 @@ class RolloutPlanner:
         scores = self.scores(observation)
         return min(scores, key=scores.__getitem__)
 
+    def wants_audit(self, observation: PlanningView) -> bool:
+        """The fallback (D38): whether to audit now.
+
+        run_task asks before each decision of the plug-in rule while Audit
+        is available; the rule then takes the decision itself. The planner
+        compares auditing now with not auditing, each followed by the
+        plug-in rule, and buys the audit only if it is strictly cheaper.
+        """
+        if self.audit_mode != "audit-only":
+            raise ValueError("wants_audit needs audit_mode='audit-only'.")
+        view = observation.stream
+        if (
+            view.horizon - view.steps_used <= 1
+            or not view.can_audit
+            or not audit_pool(view, observation.audit_recent_tasks)
+        ):
+            return False
+        scores = self.scores(observation)
+        audit = scores.pop(AUDIT)
+        return audit < min(scores.values())
+
     def scores(self, observation: PlanningView) -> dict[Action, float]:
         view = observation.stream
         left = view.horizon - view.steps_used
         estimate = self.belief(view)
         confidence = _observed_confidence(observation, estimate)
-        _, queries, fallback = _reference(
-            observation.graph,
-            confidence,
-            estimate,
-            left,
-            observation.failed_since_query,
-            observation.timeout_penalty,
-        )
-        if not queries:
-            return {EXECUTE: fallback}
-        actions = (EXECUTE,) + queries[: self.config.query_candidates]
+        if self.audit_mode == "audit-only":
+            # One candidate besides Audit: what the plug-in rule does now.
+            actions: tuple[Action, ...] = (
+                plug_in_action(
+                    self.rule,
+                    observation.graph,
+                    confidence,
+                    estimate,
+                    fresh_round(observation) or not confident(confidence),
+                ),
+            )
+        else:
+            _, queries, fallback = _reference(
+                observation.graph,
+                confidence,
+                estimate,
+                left,
+                observation.failed_since_query,
+                observation.timeout_penalty,
+            )
+            if not queries:
+                return {EXECUTE: fallback}
+            actions = (EXECUTE,) + queries[: self.config.query_candidates]
         if (
             view.can_audit
-            and self.audit_mode == "adaptive"
+            and self.audit_mode in ("adaptive", "audit-only")
             and audit_pool(view, observation.audit_recent_tasks)
         ):
             actions += (AUDIT,)
@@ -384,12 +566,30 @@ class RolloutPlanner:
         next_id = start.records[-1].record_id + 1 if start.records else 0
         audits = list(start.audits)
         total = 0.0
+        # The fallback simulates the plug-in rule instead of _reference.
+        plug_in = self.audit_mode == "audit-only"
+        fresh = fresh_round(observation)
+        # Common random numbers for the fallback's two branches (audit now or
+        # not): every task's world is keyed by a seed drawn first, so both
+        # branches see the same worlds whatever they decide; random then
+        # serves only the audits.
+        seeds: list[int | None] = [None] * (1 + len(future))
+        if plug_in:
+            seeds = [int(random.integers(2**63)) for _ in seeds]
+        world.keyed = seeds[0]
         for offset, graph in enumerate((observation.graph,) + future):
             task = start.task + offset
             step = start.steps_used if offset == 0 else 0
             failed = observation.failed_since_query if offset == 0 else False
+            # Query-Until-Confident's next move: query (True), execute
+            # (False), or None: apply the stop test to the confidences
+            # after the last query. Audits leave it unchanged, as in
+            # run_task, where the test runs before the audits.
+            query_next: bool | None = True if offset or fresh else None
             if offset:
-                world = _World(graph, observation.outputs[0], random, rho)
+                world = _World(
+                    graph, observation.outputs[0], random, rho, keyed=seeds[offset]
+                )
             cap = min(start.horizon, step + self.config.steps_per_task)
             solved = False
             while step < cap and not solved:
@@ -408,14 +608,21 @@ class RolloutPlanner:
                 view = replace(pool_view, can_audit=can_audit)
                 estimate = self.belief(view)
                 outputs, confidences, keys = world.forward(estimate)
-                action, _, _ = _reference(
-                    graph,
-                    confidences,
-                    estimate,
-                    start.horizon - step,
-                    failed,
-                    observation.timeout_penalty,
-                )
+                if plug_in:
+                    if query_next is None:
+                        query_next = not confident(confidences)
+                    action = plug_in_action(
+                        self.rule, graph, confidences, estimate, query_next
+                    )
+                else:
+                    action, _, _ = _reference(
+                        graph,
+                        confidences,
+                        estimate,
+                        start.horizon - step,
+                        failed,
+                        observation.timeout_penalty,
+                    )
                 if offset == 0 and step == start.steps_used:
                     action = first
                 elif (
@@ -434,10 +641,14 @@ class RolloutPlanner:
                         )
                     audits.append(AuditResult(record, right, task))
                     total += observation.audit_cost
+                    if plug_in:
+                        # An audit does not shorten the rule's simulated task.
+                        cap = min(start.horizon, cap + 1)
                 elif action == EXECUTE:
                     solved = world.succeeds(outputs, keys)
                     total += float(not solved)
                     failed = not solved
+                    query_next = True
                 else:
                     node = action.module
                     assert node is not None
@@ -450,6 +661,7 @@ class RolloutPlanner:
                     next_id += 1
                     total += graph.query_costs[node]
                     failed = False
+                    query_next = None
                 step += 1
             if not solved:
                 if step == start.horizon:

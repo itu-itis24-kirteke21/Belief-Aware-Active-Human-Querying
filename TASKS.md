@@ -95,16 +95,18 @@ bu farkın 0.5'in altına inmesi gerekiyor.
   modülde, sabit takvimli B3 ile B2'yi kontrollü koşuda karşılaştır (C8).
   Örnek komut:
   `PYTHONPATH=src python -m experiments.pilot_rollout --contrasts --nodes 10 --failures 3`.
-  Kullandığın ayarları ve sonucu D38 olarak yaz.
+  Kullandığın ayarları ve sonucu D39 olarak yaz (D38 yedek modun kodu).
 - [ ] **4.** Gate'i geçemezse **fallback** uygulanır (proposal, Section 7):
   - planlayıcı yalnızca "şimdi audit al ya da alma" kararını verir;
   - sorguları ve execute'u gerçek görevde de simülasyonda da plug-in kuralı
     seçer;
   - H3 yalnızca C7 ile test edilir, C8 "not evaluated" olur.
 
-  Yedek modu Furkan paralel olarak yazıyor (madde F0). Senin işin onu
-  gözden geçirmek ve gate kaçarsa devreye alma kararını DECISIONS'a
-  yazmak.
+  Yedek mod hazır (D38, madde F0) ve senin incelemenden geçti (10 Aralık).
+  Kalan işin: gate kaçarsa devreye alma kararını DECISIONS'a yazmak.
+
+  Seçmek için: `final_evaluation.py --fallback`,
+  `pilot_rollout.py --audit-only`.
 - [ ] **5.** `docs/rollout/README.md`'yi yeni davranışa göre güncelle.
 
 ### 14-18 Aralık: ufuk, prior ve süre (Alperen ile)
@@ -192,21 +194,24 @@ bu farkın 0.5'in altına inmesi gerekiyor.
   B3'ün gate'i kaçırması muhtemel (yukarıdaki risk notu). Mod hazır
   olursa 13 Aralık'ta sıfırdan başlanmaz; gate geçilirse kullanılmaz ve
   zararı olmaz. İbrahim gözden geçirir.
-  - [ ] `experiments/rollout.py`'deki `AuditMode`'a yeni bir mod ekle
+
+  **Kod hazır (D38, 10 Aralık); İbrahim inceledi ve onayladı.**
+  - [x] `experiments/rollout.py`'deki `AuditMode`'a yeni bir mod ekle
     (örneğin `"audit-only"`). Planlayıcı yalnızca Audit ile "audit alma"
     arasında seçsin. Sorgu ve execute kararlarını B2'nin kuralı versin:
     GraphQuery, Query-Until-Confident ve belief ortalaması.
-  - [ ] Simülasyondaki gelecekte de referans politika aynı plug-in kural
+  - [x] Simülasyondaki gelecekte de referans politika aynı plug-in kural
     olsun. Şu an referans politika maliyete duyarlı kural (`_reference`).
     Bu, modun en çok iş gerektiren kısmı.
-  - [ ] Mod `final_evaluation.py` ve `pilot_rollout.py`'den seçilebilsin.
+  - [x] Mod `final_evaluation.py` ve `pilot_rollout.py`'den seçilebilsin.
     Yedek planda C7, audit-only planlayıcı ile sabit takvimli plug-in kuralı
     (yani B2) karşılaştırır.
-  - [ ] Testler:
+  - [x] Testler:
     - boş havuzda audit seçilmiyor;
     - pahalı audit elenebiliyor;
     - aynı durum ve aynı belief'te sorgu/execute kararları B2'ninkiyle
       aynı.
+  - [x] Ekip onayı (D38).
 - [ ] **1.** **Label gap raporu.** Proposal label gap'i her ayarda
   raporlayacağını söylüyor. `protocol.label_selection` mevcut ama final
   sürücüsü onu çağırmıyor. Sürücüye ekle:

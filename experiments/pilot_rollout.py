@@ -1,4 +1,9 @@
-"""Development-only rollout pilot for the C6-C9 integration and CPU budget."""
+"""Development-only rollout pilot for the C6-C9 integration and CPU budget.
+
+With --audit-only it pilots the fallback (D38) instead: C7 compares B3
+deciding only when to audit with B2, the same rule and belief on a fixed
+schedule.
+"""
 
 import json
 import subprocess
@@ -83,7 +88,32 @@ def run_pilot(args: Namespace) -> dict:
             rng = np.random.default_rng([PROJECT_SEED, DEVELOPMENT, seed, 48])
             plan_seed = int(rng.integers(2**32))
             bank = future_graph_bank(settings, plan_seed)
-            planner = RolloutPlanner(belief, bank, plan_seed, config, fixed=fixed)
+            planner = RolloutPlanner(
+                belief, bank, plan_seed, config, fixed=fixed, rule=settings.rule
+            )
+            if args.audit_only:
+                rows.extend(
+                    run_stream(
+                        Baseline("audit-only", belief, None),
+                        scenario,
+                        settings,
+                        DEVELOPMENT,
+                        seed,
+                        audit_planner=replace(
+                            planner, audit_mode="audit-only"
+                        ).wants_audit,
+                    ).rows
+                )
+                rows.extend(
+                    run_stream(
+                        Baseline("B2", belief, fixed),
+                        scenario,
+                        settings,
+                        DEVELOPMENT,
+                        seed,
+                    ).rows
+                )
+                continue
             modes: tuple[AuditMode, ...] = ("adaptive", "fixed")
             for mode in modes:
                 run = run_stream(
@@ -131,7 +161,9 @@ def run_pilot(args: Namespace) -> dict:
                 rows.extend(run.rows)
 
     data = pd.DataFrame(rows)
-    comparisons = [("C7", "adaptive", "fixed")]
+    comparisons = [
+        ("C7", "audit-only", "B2") if args.audit_only else ("C7", "adaptive", "fixed")
+    ]
     if args.contrasts:
         comparisons += [
             ("C6", "controlled-rollout", "controlled-stationary"),
@@ -181,6 +213,7 @@ def run_pilot(args: Namespace) -> dict:
             git("status", "--porcelain", "--untracked-files=no")
         ),
         "split": "development",
+        "b3": "audit-only" if args.audit_only else "full",
         "master_seeds": list(range(10, 10 + args.seeds)),
         "settings": asdict(settings),
         "rollout": asdict(config),
@@ -211,7 +244,14 @@ def main() -> None:
     parser.add_argument(
         "--contrasts", action="store_true", help="Also run controlled C6, C8 and C9."
     )
+    parser.add_argument(
+        "--audit-only",
+        action="store_true",
+        help="Pilot the fallback (D38): C7 is B3 deciding only audits vs B2.",
+    )
     args = parser.parse_args()
+    if args.audit_only and args.contrasts:
+        parser.error("The fallback evaluates only C7; drop --contrasts.")
     if (
         min(args.tasks, args.seeds, args.nodes) < 2
         or args.nodes > 10

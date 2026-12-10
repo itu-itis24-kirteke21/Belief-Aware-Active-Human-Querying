@@ -82,11 +82,59 @@ evaluator's actual record correctness.
   controlled replay the planner sees the collector's issued labels and
   plans no new audit purchases.
 
+### Fallback: audit-only mode (D38)
+
+If B3 misses the December 13 gate, the planner decides only when to audit
+(`audit_mode="audit-only"`). The plug-in rule makes every query and
+execution, as for B2: GraphQuery, then Query-Until-Confident (or its
+Workload-Aware variant), with the belief's clipped mean as the assumed
+reliability.
+
+- **In the real task.** `RolloutPlanner.wants_audit` is passed to
+  `run_task` as `audit_planner`. It takes the auditor's place in B2's own
+  loop: before each of the rule's decisions, while Audit is available, it
+  says whether to audit now. B2's code then makes the decision. With the
+  same audits, the run equals B2's exactly (test
+  `test_audit_planner_with_b2s_schedule_reproduces_b2`).
+- **In the rollouts.** The continuation is the plug-in rule, not the
+  cost-aware rule (`plug_in_action`). It reproduces the real rule exactly
+  on the all-AND graphs: driving `run_task` with it gives the same queries,
+  answers and costs as the real rule, for both rules
+  (`test_simulated_plug_in_rule_takes_the_real_rules_decisions`).
+  Query-Until-Confident keeps its state: it queries at a task's start and
+  after a failed execution, and after each query it applies its stop test
+  (1 − ∏c < 0.5). Audits do not change that state, because in `run_task`
+  the test runs before them.
+- **The decision.** Two branches per sample: audit now, then follow the
+  rule; or follow the rule now. Audit is bought only if its mean cost is
+  strictly lower. Later tasks use B2's fixed schedule in both branches. An
+  audit does not use up one of the eight simulated decisions of the rule.
+- **Common random numbers.** In this mode every simulated draw (hidden
+  values, robot errors, the k-th answer at a snapshot) is fixed by the
+  snapshot it is about, not by the order of draws (`_World.keyed`). Both
+  branches see the same worlds, so their difference comes only from the
+  audit. Without this, the two branches diverged after the first draw. The
+  planner then bought audits almost at random: about 2 per task at
+  v = 0.08 and still 1 per task at v = 0.5, where the audit was worth
+  about nothing. The other modes keep their draws unchanged; B2 and full
+  B3 runs are identical to before.
+- **Noise left.** At 16 samples the audit-minus-no-audit difference still
+  has a standard deviation of about 0.13–0.18 per decision. Most of it is
+  the label itself (what the audit would reveal). The mode costs much less
+  CPU than full B3, so more samples are affordable; choosing N belongs to
+  the tuning step.
+- **What is evaluated.** C7 compares the audit-only planner with B2 (same
+  rule, same belief, fixed schedule). In controlled runs methods do not
+  audit, so audit-only B3 equals B2 there: C6, C8 and C9 are not run.
+  `final_evaluation.py --fallback` and `pilot_rollout.py --audit-only`
+  select the mode.
+
 ## What to compare
 
 | Contrast | Methods | Interpretation |
 |---|---|---|
 | C7 | Adaptive vs fixed audit schedule, same planner and belief | H3: incremental effect of deciding audit timing |
+| C7 (fallback) | Audit-only planner vs B2, same rule and belief | H3 if B3 misses the gate (D38) |
 | C8 | Rollout vs posterior-mean recovery on replayed collector labels | Separate planning comparison with matched information |
 | C9 | Sampled reliability vs posterior mean in otherwise identical rollouts | Effect of representing reliability uncertainty |
 | C6 | Windowed vs stationary rollout with matched labels | Drift adaptation; report the post-change interval |
@@ -108,6 +156,7 @@ PYTHONPATH=src python -m experiments.pilot_rollout --lookahead 1
 PYTHONPATH=src python -m experiments.pilot_rollout --lookahead 4
 PYTHONPATH=src python -m experiments.pilot_rollout --prior-strength 2
 PYTHONPATH=src python -m experiments.pilot_rollout --nodes 10 --failures 3 --tasks 8 --seeds 2
+PYTHONPATH=src python -m experiments.pilot_rollout --audit-only --nodes 10 --failures 3
 ```
 
 The CLI only uses development seeds, starts with the step 03 pilot's
@@ -148,6 +197,21 @@ and 0.35–0.46 s for fixed. The D29 grid has 28,800 tasks per arm before
 ablations. At those pilot rates C7 alone would take roughly 7–8 CPU-hours,
 with wall time depending on stream parallelism and scenario mix. Select
 a reproducible compute budget on development streams before freezing step 05.
+
+**Fallback pilot (D38).** `pilot_rollout --audit-only --nodes 10
+--failures 3 --seeds 4 --tasks 12` at commit 8547bb2 plus the D38 changes:
+development seeds 10–13, q = 0.16, v = 0.08, 16 samples. C7 is the
+audit-only planner minus B2, per task.
+
+| Scenario | B2 cost | Audit-only cost | Audits per task (B2, audit-only) | C7 cost [95% CI] |
+|---|---|---|---|---|
+| stationary 0.9 | 1.644 | 1.633 | 0.92, 0.69 | −0.012 [−0.050, 0.038] |
+| drop 0.9–0.6 | 6.861 | 7.590 | 0.92, 1.35 | +0.729 [0.102, 1.357] |
+
+After the drop the audit-only planner bought more audits and timed out
+more often (0.146 against 0.104 of tasks). Four seeds are too few for a
+reliable interval. CPU time averaged 0.13–0.44 s per task (95th
+percentile up to 1.0 s), against 0.01–0.03 s for B2.
 
 ## Related work for the proposal revision
 

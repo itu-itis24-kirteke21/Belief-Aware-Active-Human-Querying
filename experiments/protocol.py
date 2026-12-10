@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from experiments.baselines import Baseline, Belief, ReplayedAudits
-from experiments.rollout_state import Controller
+from experiments.rollout_state import AuditPlanner, Controller
 from experiments.task_runner import TIMEOUT_PENALTY, make_task_graph, run_task
 from experiments.task_stream import (
     AuditResult,
@@ -141,12 +141,17 @@ def run_stream(
     stream_index: int = 0,
     replay: ReplayedAudits | None = None,
     controller: Controller | None = None,
+    audit_planner: AuditPlanner | None = None,
 ) -> StreamRun:
     """Run one method on one stream.
 
     Without replay this is the end-to-end run. With replay (controlled run)
     the method's belief reads the replayed audits and the method does not
     audit.
+
+    A controller (B3) replaces the method's rule and auditor. An
+    audit_planner (the fallback, D38) replaces only its auditor; it runs
+    end to end, since methods do not audit in a controlled run.
 
     Each row is one task. A task index counts tasks; timesteps counts its
     decision steps (queries, audits and executions). cpu_s is the task's
@@ -155,6 +160,8 @@ def run_stream(
     """
     if split not in SPLITS.values():
         raise ValueError(f"Unknown split {split}")
+    if audit_planner is not None and (replay is not None or controller is not None):
+        raise ValueError("An audit planner runs end to end and without a controller.")
     stream = TaskStream(
         scenario.schedule,
         audit_cost=settings.audit_cost,
@@ -194,10 +201,11 @@ def run_stream(
             combine_answers=settings.combine_answers,
             skip_unworthy_queries=settings.skip_unworthy_queries,
             stream=stream,
-            auditor=auditor if controller is None else None,
+            auditor=auditor if controller is None and audit_planner is None else None,
             belief=tracked,
             controller=controller,
             timeout_penalty=settings.timeout_penalty,
+            audit_planner=audit_planner,
         )
         assumed = tracked.values
         cpu_s = time.process_time() - start

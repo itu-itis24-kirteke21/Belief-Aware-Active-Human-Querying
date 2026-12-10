@@ -14,13 +14,14 @@ answer and may audit answers from earlier tasks (step 02 rules,
 """
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 
 import numpy as np
 
 from experiments.rollout_state import (
     AUDIT,
     EXECUTE,
+    AuditPlanner,
     Controller,
     GraphView,
     PlanningView,
@@ -156,6 +157,7 @@ def run_task(
     belief: Callable[[StreamView], float] | None = None,
     controller: Controller | None = None,
     timeout_penalty: float = TIMEOUT_PENALTY,
+    audit_planner: AuditPlanner | None = None,
 ) -> TaskOutcome:
     """Run one task until success or until the horizon is reached.
 
@@ -175,6 +177,11 @@ def run_task(
     decision, after any audits, module_graph.expert_query_confidence is
     set to belief(view). B1 and B2 (experiments/baselines.py) use it; B0
     keeps the graph's fixed value.
+
+    A controller (B3) takes every decision of the task. An audit_planner
+    (the fallback, D38) takes only the audit decisions: it replaces the
+    auditor, sees the same PlanningView a controller sees, and the variant
+    makes every query and execution exactly as for B0-B2.
     """
     if controller is not None and (
         stream is None or auditor is not None or not combine_answers
@@ -182,7 +189,18 @@ def run_task(
         raise ValueError(
             "A controller needs a stream, combined answers and sole control of auditing."
         )
-    if controller is not None and stream is not None and stream.selection != "uniform":
+    if audit_planner is not None and (
+        stream is None
+        or auditor is not None
+        or controller is not None
+        or not combine_answers
+    ):
+        raise ValueError(
+            "An audit planner needs a stream, combined answers and sole control"
+            " of auditing."
+        )
+    planned = controller is not None or audit_planner is not None
+    if planned and stream is not None and stream.selection != "uniform":
         raise ValueError("The rollout controller requires uniform audit selection.")
     if auditor is not None and stream is None:
         raise ValueError("An auditor needs a stream.")
@@ -223,91 +241,110 @@ def run_task(
     timesteps = 0
     correct = False
     decisions: list[str] = []
+    # Whether an execution failed after the last query (PlanningView).
+    failed_since_query = False
+    graph_view: GraphView | None = None
 
     def execute(action: object) -> None:
-        nonlocal correct, timesteps, n_executions, task_cost
+        nonlocal correct, timesteps, n_executions, task_cost, failed_since_query
         correct = action == ground_truth
         timesteps += 1
         n_executions += 1
         task_cost += correct_answer_cost if correct else incorrect_answer_cost
+        failed_since_query = not correct
         decisions.append("E")
 
     def record_query(cost: float, queried: bool, module: Module | None) -> None:
-        nonlocal query_cost, n_queries, timesteps
+        nonlocal query_cost, n_queries, timesteps, failed_since_query
         query_cost += cost
         if queried:
             assert module is not None
             n_queries += 1
             timesteps += 1
+            failed_since_query = False
             decisions.append(f"Q:{module.get_name()}")
 
-    def offer_audits() -> None:
-        """A decision step: audit while the auditor wants to and can, then
-        set the assumed reliability from the belief."""
+    def audit() -> None:
         nonlocal audit_cost, n_audits, timesteps
+        assert stream is not None
+        result = stream.audit()
+        audit_cost += stream.audit_cost
+        n_audits += 1
+        timesteps += 1
+        decisions.append(f"A:{result.record.record_id}")
+
+    def planning_view(view: StreamView, outputs: dict[Module, Any]) -> PlanningView:
+        """What a controller or audit planner sees (no hidden fields)."""
+        nonlocal graph_view
+        assert stream is not None
+        if graph_view is None:
+            graph_view = GraphView.observe(module_graph)
+        return PlanningView(
+            graph_view,
+            tuple(bool(outputs[m]) for m in module_graph.topo_order),
+            view,
+            stream.num_tasks - view.task - 1,
+            stream.audit_cost,
+            stream.recent_tasks,
+            stream.max_audits_per_task,
+            timeout_penalty,
+            failed_since_query,
+        )
+
+    def wants_audit() -> bool:
+        assert stream is not None
+        view = stream.view(timesteps, horizon)
+        if auditor is not None:
+            return auditor(view)
+        assert audit_planner is not None
+        # Module values do not depend on the assumed reliability, so the
+        # belief is set only after the audits, as for B0-B2.
+        _, outputs, _ = policy.forward_pass_only(state)
+        return audit_planner(planning_view(view, outputs))
+
+    def offer_audits() -> None:
+        """A decision step: audit while the auditor (or audit planner) wants
+        to and can, then set the assumed reliability from the belief."""
         if stream is None:
             return
         while (
-            auditor is not None
+            (auditor is not None or audit_planner is not None)
             and timesteps < horizon
             and stream.can_audit()
-            and auditor(stream.view(timesteps, horizon))
+            and wants_audit()
         ):
-            result = stream.audit()
-            audit_cost += stream.audit_cost
-            n_audits += 1
-            timesteps += 1
-            decisions.append(f"A:{result.record.record_id}")
+            audit()
         if belief is not None:
             module_graph.expert_query_confidence = belief(
                 stream.view(timesteps, horizon)
             )
 
     def planned_task() -> None:
-        nonlocal n_audits, audit_cost, timesteps
         assert controller is not None and stream is not None
-        graph_view = GraphView.observe(module_graph)
-        failed_since_query = False
         while timesteps < horizon and not correct:
             view = stream.view(timesteps, horizon)
             if belief is not None:
                 module_graph.expert_query_confidence = belief(view)
             action, outputs, _ = policy.forward_pass_only(state)
-            chosen = controller(
-                PlanningView(
-                    graph_view,
-                    tuple(bool(outputs[m]) for m in module_graph.topo_order),
-                    view,
-                    stream.num_tasks - view.task - 1,
-                    stream.audit_cost,
-                    stream.recent_tasks,
-                    stream.max_audits_per_task,
-                    timeout_penalty,
-                    failed_since_query,
-                )
-            )
+            observation = planning_view(view, outputs)
+            chosen = controller(observation)
+            names = observation.graph.names
             if chosen == AUDIT:
-                result = stream.audit()
-                audit_cost += stream.audit_cost
-                n_audits += 1
-                timesteps += 1
-                decisions.append(f"A:{result.record.record_id}")
+                audit()
             elif chosen == EXECUTE:
                 execute(action)
-                failed_since_query = not correct
             elif (
                 chosen.kind == "query"
                 and chosen.module is not None
-                and 0 < chosen.module < len(graph_view.names)
+                and 0 < chosen.module < len(names)
             ):
-                name = graph_view.names[chosen.module]
+                name = names[chosen.module]
                 _, _, cost = module_graph.compute_values(
                     {name},
                     policy.expert_values_cache,
                     expert_answer_history=policy.expert_answer_history,
                 )
                 record_query(cost, True, name_to_module[name])
-                failed_since_query = False
             else:
                 raise ValueError(f"Unavailable controller action: {chosen}")
 

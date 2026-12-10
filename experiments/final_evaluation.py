@@ -124,9 +124,15 @@ def pilot_scenarios(smoke: bool) -> tuple[Scenario, ...]:
 
 
 def evaluate(
-    args: tuple[tuple[float, float], Scenario, int, Frozen, bool],
+    args: tuple[tuple[float, float], Scenario, int, Frozen, bool, bool],
 ) -> list[dict[str, Any]]:
-    regime, scenario, seed, frozen, smoke = args
+    """One paired stream: every method on one regime, scenario and seed.
+
+    With fallback (D37, D38), B3 decides only when to audit
+    ("B3-audit-only"); the full B3 arms and the controlled B3 variants are
+    not run, since without B3's own queries they would equal B2.
+    """
+    regime, scenario, seed, frozen, smoke, fallback = args
     settings = settings_for(regime, smoke)
     split = DEVELOPMENT if smoke else TEST
     schedule = FixedAuditSchedule(frozen.audits)
@@ -154,8 +160,20 @@ def evaluate(
         plan_seed,
         RolloutSettings(samples=4, steps_per_task=3) if smoke else RolloutSettings(),
         fixed=schedule,
+        rule=settings.rule,
     )
-    modes: tuple[AuditMode, ...] = ("adaptive", "fixed")
+    if fallback:
+        rows.extend(
+            run_stream(
+                Baseline("B3-audit-only", windowed, None),
+                scenario,
+                settings,
+                split,
+                seed,
+                audit_planner=replace(planner, audit_mode="audit-only").wants_audit,
+            ).rows
+        )
+    modes: tuple[AuditMode, ...] = () if fallback else ("adaptive", "fixed")
     for mode in modes:
         rows.extend(
             run_stream(
@@ -174,10 +192,14 @@ def evaluate(
         rows.extend(
             run_stream(method, scenario, settings, split, seed, replay=replay).rows
         )
-    variants = (
-        ("B3-windowed", windowed, planner.config),
-        ("B3-stationary", stationary, planner.config),
-        ("B3-mean", windowed, replace(planner.config, belief_mode="mean")),
+    variants: tuple[tuple[str, BetaBelief, RolloutSettings], ...] = (
+        ()
+        if fallback
+        else (
+            ("B3-windowed", windowed, planner.config),
+            ("B3-stationary", stationary, planner.config),
+            ("B3-mean", windowed, replace(planner.config, belief_mode="mean")),
+        )
     )
     for name, belief, config in variants:
         controlled = replace(planner, belief=belief, config=config, audit_mode="none")
@@ -197,7 +219,22 @@ def evaluate(
     return rows
 
 
-def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
+def comparisons(
+    data: pd.DataFrame, smoke: bool, fallback: bool = False
+) -> list[dict[str, Any]]:
+    """Paired contrasts. In the fallback, C7 compares B3 choosing when to
+    audit with B2 (the same rule and belief on B2's fixed schedule); C6, C8
+    and C9 are not evaluated (D37, D38)."""
+    planner: tuple[tuple[str, str, str, str, bool], ...] = (
+        (("C7", "end-to-end", "B3-audit-only", "B2", False),)
+        if fallback
+        else (
+            ("C6", "controlled", "B3-windowed", "B3-stationary", True),
+            ("C7", "end-to-end", "B3-adaptive", "B3-fixed", False),
+            ("C8", "controlled", "B3-windowed", "B2", False),
+            ("C9", "controlled", "B3-windowed", "B3-mean", False),
+        )
+    )
     contrasts = (
         ("C1", "end-to-end", "B1", "B0-tuned", False),
         *(("C2", "end-to-end", "B1", f"B0({c:g})", False) for c in FIXED_VALUES),
@@ -207,10 +244,7 @@ def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
         ("C4", "controlled", "B2-adaptive", "B1", True),
         ("C5", "end-to-end", "B2", "B1", True),
         ("C5", "end-to-end", "B2-adaptive", "B1", True),
-        ("C6", "controlled", "B3-windowed", "B3-stationary", True),
-        ("C7", "end-to-end", "B3-adaptive", "B3-fixed", False),
-        ("C8", "controlled", "B3-windowed", "B2", False),
-        ("C9", "controlled", "B3-windowed", "B3-mean", False),
+        *planner,
     )
     output = []
     for (q, v, scenario, run), group in data.groupby(["q", "v", "scenario", "run"]):
@@ -253,6 +287,11 @@ def main() -> None:
     group.add_argument(
         "--final", action="store_true", help="Run the frozen D29 test grid."
     )
+    parser.add_argument(
+        "--fallback",
+        action="store_true",
+        help="B3 missed the gate (D37, D38): B3 decides only when to audit.",
+    )
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("--workers must be positive")
@@ -274,6 +313,7 @@ def main() -> None:
                     "base_commit": BASE,
                     "checkout_commit": commit,
                     "split": "development" if args.smoke else "test",
+                    "b3": "audit-only" if args.fallback else "full",
                     "tuning_seeds": list(range(2 if args.smoke else 10)),
                     "master_seeds": seeds,
                     "settings": [asdict(settings_for(r, args.smoke)) for r in regimes],
@@ -289,7 +329,7 @@ def main() -> None:
             )
         )
         jobs = [
-            (r, s, seed, frozen[r], args.smoke)
+            (r, s, seed, frozen[r], args.smoke, args.fallback)
             for r, s, seed in product(regimes, scenarios, seeds)
         ]
         task_path = args.output / "tasks.csv"
@@ -300,7 +340,7 @@ def main() -> None:
             if number == 1 or number % 10 == 0 or number == len(jobs):
                 print(f"{number}/{len(jobs)} paired streams", flush=True)
     frame = pd.read_csv(task_path)
-    pd.DataFrame(comparisons(frame, args.smoke)).to_csv(
+    pd.DataFrame(comparisons(frame, args.smoke, args.fallback)).to_csv(
         args.output / "comparisons.csv", index=False
     )
     metrics = [

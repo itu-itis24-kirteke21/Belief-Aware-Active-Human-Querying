@@ -54,3 +54,6 @@ class PlanningView:
 
 
 Controller = Callable[[PlanningView], Action]
+# The fallback (D38): decides only whether to audit now; the plug-in rule
+# makes every other decision.
+AuditPlanner = Callable[[PlanningView], bool]

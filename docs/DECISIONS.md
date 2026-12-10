@@ -752,3 +752,51 @@ settles the driver change that D31 left open.
   matter and to skip the rest.
 - **Evidence:** `proposal/Proposal.tex`, Sections 3-7;
   `docs/baselines/README.md`, H3 criterion.
+
+## D38. The fallback in code: B3 decides only when to audit (2026-12-10)
+
+- **Decision:** The fallback of D34 and D37 is now code, ready in case B3
+  misses the December 13 gate.
+  - **Mode.** `RolloutPlanner(audit_mode="audit-only")`. Its
+    `wants_audit` takes the auditor's place in B2's own loop in `run_task`
+    (new argument `audit_planner`). Before each of the plug-in rule's
+    decisions, while Audit is available, it says whether to audit now; B2's
+    code makes every query and execution.
+  - **Simulated futures.** The reference policy is the plug-in rule
+    (GraphQuery with Query-Until-Confident or its Workload-Aware variant),
+    not the cost-aware rule. It reproduces the real rule exactly on the
+    all-AND graphs. The terminal cost at a truncated search is unchanged.
+  - **Decision rule.** Audit now only if, over the samples, auditing and
+    then following the rule costs strictly less than following the rule.
+    The two branches share every simulated draw (keyed by snapshot), so
+    their difference comes only from the audit. An audit does not use up
+    one of the rule's simulated decisions.
+  - **Evaluation.** `final_evaluation.py --fallback` runs "B3-audit-only"
+    instead of the full B3 arms. C7 compares it with B2: same rule, same
+    belief, fixed schedule. C6, C8 and C9 are not run: methods do not audit
+    in controlled runs, so there audit-only B3 equals B2.
+    `pilot_rollout.py --audit-only` pilots the same C7 on development
+    seeds. The manifest records which B3 ran.
+- **Status:** decided. Furkan, 2026-12-10; İbrahim, owner of the planner
+  and H3, confirmed on 2026-12-10 (TASKS.md, I4). He also agreed that his
+  gate result becomes D39. Switching to the fallback after the gate is a
+  separate decision.
+- **Why:** The fallback was in the proposal but not in the code (TASKS.md,
+  F0). Running the real rule inside B2's loop, rather than copying it into
+  a controller, makes the query and execution decisions equal to B2's by
+  construction. Common random numbers were needed: without them the
+  planner bought audits almost at random, about 2 per task at v = 0.08 and
+  still 1 per task at v = 0.5, where the audit was worth about nothing.
+  With them, 0.86 and 0.03 audits per task (development seeds 0-2, 10
+  modules, drop 0.9 to 0.6).
+- **Unchanged:** B0-B2 and the full B3 arms give bit-identical results
+  (checked against 8547bb2 on development seeds).
+- **Open:** At 16 samples the audit decision is still noisy (standard
+  deviation of the score difference 0.13-0.18 per decision, against
+  v = 0.08). The mode is cheap, so more samples are affordable; N belongs
+  to the tuning step (TASKS.md, I6).
+- **Evidence:** `experiments/rollout.py` (`plug_in_action`,
+  `graph_query_pick`, `workload_pick`, `RolloutPlanner.wants_audit`,
+  `_World.keyed`); `experiments/task_runner.py` (`audit_planner`);
+  `tests/test_rollout.py`, the fallback tests; `docs/rollout/README.md`,
+  "Fallback: audit-only mode (D38)".
