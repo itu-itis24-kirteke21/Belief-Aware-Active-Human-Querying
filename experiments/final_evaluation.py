@@ -21,7 +21,7 @@ from functools import partial
 from itertools import product
 from pathlib import Path
 from statistics import mean
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import pandas as pd
 
@@ -130,35 +130,107 @@ def settings_for(regime: tuple[float, float], config: RunConfig) -> StreamSettin
     )
 
 
-def tune(
-    args: tuple[tuple[float, float], RunConfig],
-) -> tuple[tuple[float, float], Frozen]:
-    regime, config = args
+Regime = tuple[float, float]
+
+
+def stream_costs(
+    args: tuple[Regime, RunConfig, Baseline, Scenario, int],
+) -> list[float]:
+    """The task costs of one tuning stream (development split)."""
+    regime, config, method, scenario, seed = args
     settings = settings_for(regime, config)
+    return [
+        row["cost"]
+        for row in run_stream(method, scenario, settings, DEVELOPMENT, seed).rows
+    ]
+
+
+def tune(
+    pool: ProcessPoolExecutor, regimes: Sequence[Regime], config: RunConfig
+) -> dict[Regime, Frozen]:
+    """Tune B0-B2 per price setting on development seeds 0-9 (D20, D29).
+
+    Every tuning stream is a separate job, so all workers share the work.
+    A method's cost is the mean over all tasks of its streams, taken in the
+    same order as one process would, so the choices do not depend on the
+    number of workers.
+    """
     scenarios = pilot_scenarios(config.smoke)
     seeds = range(2 if config.smoke else 10)
 
-    def cost(method: Baseline, cases: tuple[Scenario, ...] = scenarios) -> float:
-        return mean(
-            row["cost"]
-            for scenario, seed in product(cases, seeds)
-            for row in run_stream(method, scenario, settings, DEVELOPMENT, seed).rows
-        )
+    def costs(
+        candidates: dict[tuple[Regime, Any], Baseline],
+        cases: Callable[[Any], tuple[Scenario, ...]] = lambda _: scenarios,
+    ) -> dict[tuple[Regime, Any], float]:
+        keys = list(candidates)
+        jobs = [
+            (key, (key[0], config, candidates[key], scenario, seed))
+            for key in keys
+            for scenario, seed in product(cases(key), seeds)
+        ]
+        results = pool.map(stream_costs, [job for _, job in jobs])
+        rows: dict[tuple[Regime, Any], list[float]] = {key: [] for key in keys}
+        for (key, _), result in zip(jobs, results):
+            rows[key].extend(result)
+        return {key: mean(values) for key, values in rows.items()}
 
-    fixed = {c: {s.index: cost(b0(c), (s,)) for s in scenarios} for c in FIXED_VALUES}
-    c = min(FIXED_VALUES, key=lambda c: mean(fixed[c].values()))
-    best_fixed = {
-        s.index: min(FIXED_VALUES, key=lambda c: fixed[c][s.index]) for s in scenarios
+    fixed_costs = costs(
+        {
+            (regime, (c, s.index)): b0(c)
+            for regime in regimes
+            for c in FIXED_VALUES
+            for s in scenarios
+        },
+        lambda key: tuple(s for s in scenarios if s.index == key[1][1]),
+    )
+    chosen = {}
+    for regime in regimes:
+        fixed = {
+            c: {s.index: fixed_costs[(regime, (c, s.index))] for s in scenarios}
+            for c in FIXED_VALUES
+        }
+        c = min(FIXED_VALUES, key=lambda c: mean(fixed[c].values()))
+        best_fixed = {
+            s.index: min(FIXED_VALUES, key=lambda c: fixed[c][s.index])
+            for s in scenarios
+        }
+        chosen[regime] = (c, best_fixed)
+
+    def prior(regime: Regime) -> float:
+        # A proper Beta prior has positive mass on both outcomes.
+        return min(chosen[regime][0], 0.99)
+
+    pairs = tuple(product(PRIOR_STRENGTHS, AUDITS_PER_TASK))
+    b1_costs = costs(
+        {
+            (regime, pair): b1(prior(regime), pair[0], FixedAuditSchedule(pair[1]))
+            for regime in regimes
+            for pair in pairs
+        }
+    )
+    b1_choice = {
+        regime: min(pairs, key=lambda pair: b1_costs[(regime, pair)])
+        for regime in regimes
     }
-    prior_mean = min(c, 0.99)  # A proper Beta prior has positive mass on both outcomes.
-    strength, k = min(
-        product(PRIOR_STRENGTHS, AUDITS_PER_TASK),
-        key=lambda pair: cost(b1(prior_mean, pair[0], FixedAuditSchedule(pair[1]))),
+    b2_costs = costs(
+        {
+            (regime, w): b2(
+                prior(regime),
+                b1_choice[regime][0],
+                w,
+                FixedAuditSchedule(b1_choice[regime][1]),
+            )
+            for regime in regimes
+            for w in WINDOWS
+        }
     )
-    window = min(
-        WINDOWS, key=lambda w: cost(b2(prior_mean, strength, w, FixedAuditSchedule(k)))
-    )
-    return regime, Frozen(c, prior_mean, strength, k, window, best_fixed)
+    frozen = {}
+    for regime in regimes:
+        strength, k = b1_choice[regime]
+        window = min(WINDOWS, key=lambda w: b2_costs[(regime, w)])
+        c, best_fixed = chosen[regime]
+        frozen[regime] = Frozen(c, prior(regime), strength, k, window, best_fixed)
+    return frozen
 
 
 def pilot_scenarios(smoke: bool) -> tuple[Scenario, ...]:
@@ -372,6 +444,27 @@ def summarize(output: Path, smoke: bool) -> None:
     )
 
 
+def reused_choices(
+    path: Path, regimes: Sequence[Regime], config: RunConfig
+) -> dict[Regime, Frozen]:
+    """The tuning choices of an earlier run with the same stream settings."""
+    earlier = json.loads(path.read_text())
+    found = {}
+    for regime in regimes:
+        wanted = asdict(settings_for(regime, config))
+        matches = [
+            choice
+            for settings, choice in zip(earlier["settings"], earlier["choices"])
+            if settings == json.loads(json.dumps(wanted))
+        ]
+        if not matches:
+            raise SystemExit(f"{path} has no tuning for {wanted}.")
+        choice = matches[0]
+        choice["best_fixed"] = {int(k): v for k, v in choice["best_fixed"].items()}
+        found[regime] = Frozen(**choice)
+    return found
+
+
 def _regime(text: str) -> tuple[float, float]:
     q, v = text.split(":")
     return float(q), float(v)
@@ -428,6 +521,12 @@ def parse(argv: Sequence[str] | None = None) -> Namespace:
     development.add_argument(
         "--b3-prior-strength", type=float, help="B3's prior strength (default B2's)."
     )
+    development.add_argument(
+        "--choices-from",
+        type=Path,
+        help="Reuse the B0-B2 tuning of an earlier run's manifest.json with the "
+        "same settings.",
+    )
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be positive")
@@ -441,6 +540,7 @@ def parse(argv: Sequence[str] | None = None) -> Namespace:
         "rollout_tasks",
         "rollout_samples",
         "b3_prior_strength",
+        "choices_from",
     )
     if args.final and any(getattr(args, name) is not None for name in options):
         parser.error("The final run uses the frozen settings: no development options.")
@@ -507,7 +607,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     commit = frozen_commit() if args.final else _git("rev-parse", "HEAD")
     args.output.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        frozen = dict(pool.map(tune, ((r, config) for r in regimes)))
+        frozen = (
+            reused_choices(args.choices_from, regimes, config)
+            if args.choices_from
+            else tune(pool, regimes, config)
+        )
         manifest.write_text(
             json.dumps(
                 {
@@ -533,6 +637,9 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "scenarios": [asdict(s) for s in scenarios],
                     "rollout": asdict(config.rollout),
                     "b3_prior_strength": config.b3_strength,
+                    "choices_from": (
+                        str(args.choices_from) if args.choices_from else None
+                    ),
                     "choices": [asdict(frozen[r]) for r in regimes],
                 },
                 indent=2,
