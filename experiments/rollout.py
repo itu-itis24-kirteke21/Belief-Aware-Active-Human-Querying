@@ -1,5 +1,6 @@
 """Bounded, cost-aware rollouts for Boolean modular recovery."""
 
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from math import prod
 from typing import Literal, Sequence, get_args
@@ -20,6 +21,9 @@ Context = tuple[int, tuple[tuple[str, bool], ...]]
 # Query-Until-Confident executes once 1 - prod(c) is below this
 # (ConservativeTerminationCondition(thresh=0.5) in task_runner).
 QUC_THRESHOLD = 0.5
+# Rejection-sampling attempts for hidden values that agree with the task's
+# failed executions (_World.condition).
+_REDRAWS = 64
 
 
 @dataclass(frozen=True)
@@ -129,6 +133,12 @@ class _World:
     raw: dict[Context, bool] = field(default_factory=dict)
     targets: dict[Context, bool] = field(default_factory=dict)
     keyed: int | None = None
+    # Output vectors at which an execution failed in this task, real or
+    # simulated. Executing at one of them fails again.
+    failed: set[tuple[bool, ...]] = field(default_factory=set)
+    # How often a hidden value was redrawn to agree with a failure (keyed
+    # draws use it as their index).
+    redraws: dict[Context, int] = field(default_factory=dict)
 
     def _uniform(self, key: Context, purpose: int, index: int = 0) -> float:
         """A uniform draw for one purpose (0: hidden value, 1: robot error,
@@ -141,30 +151,134 @@ class _World:
         return _keyed_uniform(self.keyed, key[0], inputs, purpose, index)
 
     def context(self, node: int, outputs: list[bool] | tuple[bool, ...]) -> Context:
+        names = self.graph.names
         return (
             node,
-            tuple(
-                sorted(
-                    (self.graph.names[p], outputs[p]) for p in self.graph.parents[node]
-                )
-            ),
+            tuple((names[p], outputs[p]) for p in self.graph.sorted_parents[node]),
         )
 
     @classmethod
     def from_observation(
-        cls, observation: PlanningView, reliability: float, random: np.random.Generator
+        cls,
+        observation: PlanningView,
+        reliability: float,
+        random: np.random.Generator,
+        keyed: int | None = None,
     ) -> "_World":
         graph, outputs = observation.graph, observation.outputs
-        world = cls(graph, outputs[0], random, reliability)
+        world = cls(graph, outputs[0], random, reliability, keyed=keyed)
         for record in observation.stream.records:
             if record.task == observation.stream.task:
                 key = world.record_key(record)
                 world.answers.setdefault(key, []).append(bool(record.answer))
-        for node in range(1, len(outputs)):
-            key = world.context(node, outputs)
-            if key not in world.answers:
-                world.raw[key] = outputs[node]
+        for vector in (outputs,) + observation.failed_outputs:
+            # Answers at a snapshot only accumulate: an output at a snapshot
+            # without answers now was the robot's own output then.
+            for node in range(1, len(vector)):
+                key = world.context(node, vector)
+                if key not in world.answers:
+                    world.raw.setdefault(key, vector[node])
+        world.condition(observation.failed_outputs)
         return world
+
+    def fork(self) -> "_World":
+        """An independent copy, random generator included."""
+        return replace(
+            self,
+            random=deepcopy(self.random),
+            answers={key: list(found) for key, found in self.answers.items()},
+            raw=dict(self.raw),
+            targets=dict(self.targets),
+            failed=set(self.failed),
+            redraws=dict(self.redraws),
+        )
+
+    def condition(self, vectors: Sequence[tuple[bool, ...]]) -> None:
+        """Draw the hidden values given the task's failed executions.
+
+        An execution fails only if some active output is wrong (D18's
+        all-correct event; errors may also cancel, so success does not
+        prove the outputs right). The hidden values at the latest failed
+        vector are drawn given that one of them is wrong (exactly, by
+        _draw_failure); earlier failed vectors are enforced by rejection,
+        which keeps the draw exact. If no draw agrees, the output most
+        likely to be wrong is taken as wrong.
+        """
+        vectors = list(dict.fromkeys(vectors))
+        self.failed.update(vectors)
+        if not vectors:
+            return
+        constraints = [
+            [
+                (self.context(node, vector), vector[node])
+                for node in range(1, len(vector))
+            ]
+            for vector in vectors
+        ]
+        *earlier, latest = constraints
+        keys = {key for constraint in constraints for key, _ in constraint}
+        for attempt in range(_REDRAWS):
+            if attempt:
+                for key in keys:
+                    self.targets.pop(key, None)
+                    self.redraws[key] = attempt
+            self._draw_failure(latest)
+            if all(
+                any(self.target(key) != bit for key, bit in constraint)
+                for constraint in earlier
+            ):
+                return
+        for constraint in earlier:
+            if all(self.target(key) == bit for key, bit in constraint):
+                key, bit = max(
+                    constraint, key=lambda pair: self._wrong(pair[0], pair[1])
+                )
+                self.targets[key] = not bit
+
+    def _draw_failure(self, constraint: list[tuple[Context, bool]]) -> None:
+        """Draw the hidden values at one failed vector given that some
+        output there is wrong.
+
+        Output i is right with probability p_i. Going through the outputs
+        in order, while all earlier ones were right, output i is right with
+        probability p_i (1 - T_{i+1}) / (1 - T_i), where T_i is the product
+        of p_j for j >= i; after a wrong one, with p_i.
+        """
+        right = [1 - self._wrong(key, bit) for key, bit in constraint]
+        tail = [1.0] * (len(right) + 1)
+        for index in range(len(right) - 1, -1, -1):
+            tail[index] = right[index] * tail[index + 1]
+        if tail[0] >= 1.0:
+            # The model says no output can be wrong; take the likeliest.
+            key, bit = max(constraint, key=lambda pair: self._wrong(pair[0], pair[1]))
+            self.targets[key] = not bit
+            return
+        wrong_seen = False
+        for index, (key, bit) in enumerate(constraint):
+            if key in self.targets:
+                is_right = self.targets[key] == bit
+            else:
+                chance = right[index]
+                if not wrong_seen:
+                    chance *= (1 - tail[index + 1]) / (1 - tail[index])
+                uniform = self._uniform(key, 0, self.redraws.get(key, 0))
+                is_right = uniform < chance
+                self.targets[key] = bit if is_right else not bit
+            wrong_seen = wrong_seen or not is_right
+
+    def _wrong(self, key: Context, bit: bool) -> float:
+        """The probability, before any failure, that the hidden value at key
+        is not bit."""
+        if key in self.answers:
+            answers, reliability = self.answers[key], self.reliability
+            if reliability < 0.5:
+                answers = [not answer for answer in answers]
+            value, confidence = _combine(answers, max(reliability, 1 - reliability))
+        elif key in self.raw:
+            value, confidence = self.raw[key], self.graph.confidence[key[0]]
+        else:
+            value, confidence = True, 0.5
+        return 1 - confidence if value == bit else confidence
 
     def record_key(self, record: AnswerRecord) -> Context:
         """The context of an answer recorded in this task's graph."""
@@ -175,20 +289,21 @@ class _World:
 
     def target(self, key: Context) -> bool:
         if key not in self.targets:
+            uniform = self._uniform(key, 0, self.redraws.get(key, 0))
             if key in self.answers:
                 # Model the local bit conditional on human observations at
                 # fixed rho. These observations do not update the Beta belief.
                 # A query draws it before adding its answer, so it is always
                 # conditioned on the real answers only.
                 self.targets[key] = _target_given(
-                    self.answers[key], self.reliability, self._uniform(key, 0)
+                    self.answers[key], self.reliability, uniform
                 )
                 return self.targets[key]
             if key in self.raw:
                 bit, confidence = self.raw[key], self.graph.confidence[key[0]]
             else:
                 bit, confidence = True, 0.5
-            self.targets[key] = bit if self._uniform(key, 0) < confidence else not bit
+            self.targets[key] = bit if uniform < confidence else not bit
         return self.targets[key]
 
     def robot_bit(self, key: Context) -> bool:
@@ -213,6 +328,10 @@ class _World:
             contexts.append(key)
         return outputs, confidence, contexts
 
+    def answered(self, keys: Sequence[Context]) -> list[bool]:
+        """Whether each module (root first) has answers at its context."""
+        return [False] + [key in self.answers for key in keys]
+
     def query(self, key: Context) -> tuple[bool, bool]:
         target = self.target(key)
         index = len(self.answers.get(key, ()))
@@ -223,9 +342,15 @@ class _World:
 
     def succeeds(self, outputs: list[bool], keys: list[Context]) -> bool:
         # Conservative all-correct event (D18). No true action or gate code.
-        return all(
+        # The same outputs give the same action, so a failed vector fails
+        # again; condition() makes the hidden values agree with that.
+        vector = tuple(outputs)
+        solved = vector not in self.failed and all(
             outputs[node] == self.target(key) for node, key in enumerate(keys, 1)
         )
+        if not solved:
+            self.failed.add(vector)
+        return solved
 
 
 def _reference(
@@ -235,10 +360,21 @@ def _reference(
     left: int,
     failed_since_query: bool,
     timeout_penalty: float,
+    answered: Sequence[bool] = (),
 ) -> tuple[Action, tuple[Action, ...], float]:
-    """Rank queries by a priced one-step product-of-confidences approximation."""
+    """Rank queries by a priced one-step product-of-confidences approximation.
+
+    failed_since_query: executing now fails for sure (the outputs already
+    failed). answered[i] says whether module i has answers at its current
+    inputs. An answer replaces the robot's output, so a first answer leaves
+    the module right with probability reliability, even when the robot was
+    surer; another answer is taken to give max(c_i, reliability). Without
+    answered, every module counts as answered. Equal costs go to the less
+    confident module.
+    """
     if left == 1:
-        return EXECUTE, (), (1 - prod(confidence)) * (1 + timeout_penalty)
+        fail = 1.0 if failed_since_query else 1 - prod(confidence)
+        return EXECUTE, (), fail * (1 + timeout_penalty)
     loss = 1 + timeout_penalty / left
     execute_cost = loss * (1 if failed_since_query else 1 - prod(confidence))
     # Prefix/suffix products also work when some module confidences are zero.
@@ -248,13 +384,18 @@ def _reference(
     prefix = 1.0
     options = []
     for node in range(1, len(confidence)):
-        quality = max(confidence[node], reliability)
+        if answered and not answered[node]:
+            quality = reliability
+        else:
+            quality = max(confidence[node], reliability)
         expected = prefix * quality * suffix[node + 1]
-        options.append((graph.query_costs[node] + loss * (1 - expected), node))
+        options.append(
+            (graph.query_costs[node] + loss * (1 - expected), confidence[node], node)
+        )
         prefix *= confidence[node]
     options.sort()
-    queries = tuple(Action("query", node) for _, node in options)
-    best_cost, best = options[0]
+    queries = tuple(Action("query", node) for _, _, node in options)
+    best_cost, _, best = options[0]
     return (
         Action("query", best) if best_cost < execute_cost else EXECUTE,
         queries,
@@ -262,7 +403,26 @@ def _reference(
     )
 
 
-def _observed_confidence(observation: PlanningView, reliability: float) -> list[float]:
+def after_failure(confidence: Sequence[float]) -> list[float]:
+    """Module confidences given that executing at these outputs failed.
+
+    A failure means some active output is wrong, so with P = prod(c) a
+    module is right with probability (c_i - P) / (1 - P). Modules the robot
+    is sure about stay sure; the doubtful ones become more doubtful, and
+    the product, the estimated success of executing again, becomes 0.
+    """
+    product = prod(confidence[1:])
+    if product >= 1.0:
+        # No output can be wrong under these confidences; keep them.
+        return list(confidence)
+    return [confidence[0]] + [
+        max(0.0, (c - product) / (1 - product)) for c in confidence[1:]
+    ]
+
+
+def _current_answers(observation: PlanningView) -> list[list[bool]]:
+    """This task's answers about each module at its current inputs (the
+    root's list is empty)."""
     graph = observation.graph
     by_input: dict[tuple[str, tuple], list[bool]] = {}
     for record in observation.stream.records:
@@ -270,14 +430,20 @@ def _observed_confidence(observation: PlanningView, reliability: float) -> list[
             by_input.setdefault((record.module, record.inputs), []).append(
                 bool(record.answer)
             )
-    confidence = list(graph.confidence)
+    found: list[list[bool]] = [[]]
     for node in range(1, len(graph.names)):
         inputs = tuple(
             sorted(
                 (graph.names[p], observation.outputs[p]) for p in graph.parents[node]
             )
         )
-        found = by_input.get((graph.names[node], inputs))
+        found.append(by_input.get((graph.names[node], inputs), []))
+    return found
+
+
+def _observed_confidence(observation: PlanningView, reliability: float) -> list[float]:
+    confidence = list(observation.graph.confidence)
+    for node, found in enumerate(_current_answers(observation)):
         if found:
             confidence[node] = _combine(found, reliability)[1]
     return confidence
@@ -439,13 +605,16 @@ class RolloutPlanner:
                 ),
             )
         else:
+            # Executing at outputs that already failed fails again.
+            stuck = observation.outputs in observation.failed_outputs
             _, queries, fallback = _reference(
                 observation.graph,
-                confidence,
+                after_failure(confidence) if stuck else confidence,
                 estimate,
                 left,
-                observation.failed_since_query,
+                stuck,
                 observation.timeout_penalty,
+                [bool(found) for found in _current_answers(observation)],
             )
             if not queries:
                 return {EXECUTE: fallback}
@@ -475,10 +644,12 @@ class RolloutPlanner:
                 if future_count
                 else ()
             )
-            branch_seed = int(draw.integers(2**63))
+            branch = self._branch_start(
+                observation, rho, future, np.random.default_rng(draw.integers(2**63))
+            )
             for action in actions:
                 scores[action] += self._trajectory(
-                    observation, action, rho, future, np.random.default_rng(branch_seed)
+                    observation, action, rho, future, *branch
                 )
         return {action: value / self.config.samples for action, value in scores.items()}
 
@@ -540,16 +711,40 @@ class RolloutPlanner:
             return bool(record.answer) == current.target(current.record_key(record))
         return self._old_label(record, start, rho, random, *memo)
 
+    def _branch_start(
+        self,
+        observation: PlanningView,
+        rho: float,
+        future: tuple[GraphView, ...],
+        random: np.random.Generator,
+    ) -> tuple[_World, list[int | None]]:
+        """What every action of one sample starts from: the current task's
+        world, drawn given its failed executions, and the worlds' seeds.
+
+        Common random numbers for the fallback's two branches (audit now or
+        not): every task's world is keyed by a seed drawn first, so both
+        branches see the same worlds whatever they decide; random then
+        serves only the audits.
+        """
+        seeds: list[int | None] = [None] * (1 + len(future))
+        if self.audit_mode == "audit-only":
+            seeds = [int(random.integers(2**63)) for _ in seeds]
+        world = _World.from_observation(observation, rho, random, keyed=seeds[0])
+        return world, seeds
+
     def _trajectory(
         self,
         observation: PlanningView,
         first: Action,
         rho: float,
         future: tuple[GraphView, ...],
-        random: np.random.Generator,
+        start_world: _World,
+        seeds: list[int | None],
     ) -> float:
         start = observation.stream
-        world = _World.from_observation(observation, rho, random)
+        # Each action starts from its own copy of the same sampled world.
+        world = start_world.fork()
+        random = world.random
         current = world
         # Preserve outcomes sampled for new records if they become audit-eligible.
         known: dict[int, bool] = {}
@@ -569,18 +764,9 @@ class RolloutPlanner:
         # The fallback simulates the plug-in rule instead of _reference.
         plug_in = self.audit_mode == "audit-only"
         fresh = fresh_round(observation)
-        # Common random numbers for the fallback's two branches (audit now or
-        # not): every task's world is keyed by a seed drawn first, so both
-        # branches see the same worlds whatever they decide; random then
-        # serves only the audits.
-        seeds: list[int | None] = [None] * (1 + len(future))
-        if plug_in:
-            seeds = [int(random.integers(2**63)) for _ in seeds]
-        world.keyed = seeds[0]
         for offset, graph in enumerate((observation.graph,) + future):
             task = start.task + offset
             step = start.steps_used if offset == 0 else 0
-            failed = observation.failed_since_query if offset == 0 else False
             # Query-Until-Confident's next move: query (True), execute
             # (False), or None: apply the stop test to the confidences
             # after the last query. Audits leave it unchanged, as in
@@ -615,13 +801,15 @@ class RolloutPlanner:
                         self.rule, graph, confidences, estimate, query_next
                     )
                 else:
+                    stuck = tuple(outputs) in world.failed
                     action, _, _ = _reference(
                         graph,
-                        confidences,
+                        after_failure(confidences) if stuck else confidences,
                         estimate,
                         start.horizon - step,
-                        failed,
+                        stuck,
                         observation.timeout_penalty,
+                        world.answered(keys),
                     )
                 if offset == 0 and step == start.steps_used:
                     action = first
@@ -647,7 +835,6 @@ class RolloutPlanner:
                 elif action == EXECUTE:
                     solved = world.succeeds(outputs, keys)
                     total += float(not solved)
-                    failed = not solved
                     query_next = True
                 else:
                     node = action.module
@@ -660,7 +847,6 @@ class RolloutPlanner:
                     known[next_id] = right
                     next_id += 1
                     total += graph.query_costs[node]
-                    failed = False
                     query_next = None
                 step += 1
             if not solved:
@@ -678,13 +864,15 @@ class RolloutPlanner:
                             False,
                         )
                     )
-                    _, confidences, _ = world.forward(estimate)
+                    outputs, confidences, keys = world.forward(estimate)
+                    stuck = tuple(outputs) in world.failed
                     total += _reference(
                         graph,
-                        confidences,
+                        after_failure(confidences) if stuck else confidences,
                         estimate,
                         start.horizon - step,
-                        failed,
+                        stuck,
                         observation.timeout_penalty,
+                        world.answered(keys),
                     )[2]
         return total

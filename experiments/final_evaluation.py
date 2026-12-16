@@ -1,15 +1,27 @@
-"""Freeze development choices, then run the paired D29 evaluation."""
+"""Freeze development choices, then run the paired D29 evaluation.
+
+Three modes:
+
+- ``--smoke``: a small development run (5 modules, two seeds).
+- ``--development``: the full grid on development streams, the test-split
+  master seeds 0-19 of the earlier run (D31). Its options change the
+  timeout penalty, the rule, the prices, the scenarios, the B3 arms and the
+  rollout, for development checks (TASKS.md: gate, horizon and prior,
+  timeout sensitivity, C10, label gap).
+- ``--final``: the frozen grid on test-split master seeds 20-39, once. It
+  takes no options but ``--fallback``.
+"""
 
 import json
 import subprocess
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from itertools import product
 from pathlib import Path
 from statistics import mean
-from typing import Any
+from typing import Any, Sequence
 
 import pandas as pd
 
@@ -35,20 +47,30 @@ from experiments.protocol import (
     DEVELOPMENT,
     TEST,
     Scenario,
+    StreamRun,
     StreamSettings,
     collect_audits,
+    label_selection,
     paired_cluster_bootstrap,
     per_seed,
     run_stream,
 )
 from experiments.rollout import AuditMode, RolloutPlanner, RolloutSettings
+from experiments.task_runner import TIMEOUT_PENALTY
 
 REGIMES = tuple(product((0.16, 0.32), (0.08, 0.32)))
 BASE = "5b57938ed047678e90829e11a5f9af64dc1d0503"
 # D31: test-split seeds 0-19 were used by an earlier run and are development
 # data now; the final test uses seeds 20-39 of the test split, once.
 FINAL_SEEDS = tuple(range(20, 40))
+DEVELOPMENT_SEEDS = tuple(range(20))
 SMOKE_SEEDS = (0, 1)
+# B3's arms. The first five are the full B3 (D33); "audit-only" is the
+# fallback (D38).
+FULL_ARMS = ("adaptive", "fixed", "windowed", "stationary", "mean")
+FALLBACK_ARMS = ("audit-only",)
+ARMS = FULL_ARMS + FALLBACK_ARMS
+RULES = ("conservative", "balanced-2")
 
 
 def _git(*args: str) -> str:
@@ -78,21 +100,43 @@ class Frozen:
     best_fixed: dict[int, float]
 
 
-def settings_for(regime: tuple[float, float], smoke: bool) -> StreamSettings:
+@dataclass(frozen=True)
+class RunConfig:
+    """Everything a run's jobs share besides the price setting.
+
+    The defaults are the frozen configuration; only development runs
+    change them.
+    """
+
+    smoke: bool = False
+    split: int = TEST
+    timeout_penalty: float = TIMEOUT_PENALTY
+    rule: str = "conservative"
+    arms: tuple[str, ...] = FULL_ARMS
+    rollout: RolloutSettings = field(default_factory=RolloutSettings)
+    # None: B3 uses B2's tuned prior strength (D33).
+    b3_strength: float | None = None
+
+
+def settings_for(regime: tuple[float, float], config: RunConfig) -> StreamSettings:
     return StreamSettings(
         query_cost=regime[0],
         audit_cost=regime[1],
-        num_modules=5 if smoke else 10,
-        num_failures=2 if smoke else 3,
-        horizon=8 if smoke else 40,
+        num_modules=5 if config.smoke else 10,
+        num_failures=2 if config.smoke else 3,
+        horizon=8 if config.smoke else 40,
+        timeout_penalty=config.timeout_penalty,
+        rule=config.rule,
     )
 
 
-def tune(args: tuple[tuple[float, float], bool]) -> tuple[tuple[float, float], Frozen]:
-    regime, smoke = args
-    settings = settings_for(regime, smoke)
-    scenarios = pilot_scenarios(smoke)
-    seeds = range(2 if smoke else 10)
+def tune(
+    args: tuple[tuple[float, float], RunConfig],
+) -> tuple[tuple[float, float], Frozen]:
+    regime, config = args
+    settings = settings_for(regime, config)
+    scenarios = pilot_scenarios(config.smoke)
+    seeds = range(2 if config.smoke else 10)
 
     def cost(method: Baseline, cases: tuple[Scenario, ...] = scenarios) -> float:
         return mean(
@@ -124,17 +168,36 @@ def pilot_scenarios(smoke: bool) -> tuple[Scenario, ...]:
 
 
 def evaluate(
-    args: tuple[tuple[float, float], Scenario, int, Frozen, bool, bool],
-) -> list[dict[str, Any]]:
+    args: tuple[tuple[float, float], Scenario, int, Frozen, RunConfig],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """One paired stream: every method on one regime, scenario and seed.
 
-    With fallback (D37, D38), B3 decides only when to audit
+    Returns the task rows and the label counts (label_selection) of every
+    run. In the fallback (D37, D38), B3 decides only when to audit
     ("B3-audit-only"); the full B3 arms and the controlled B3 variants are
     not run, since without B3's own queries they would equal B2.
     """
-    regime, scenario, seed, frozen, smoke, fallback = args
-    settings = settings_for(regime, smoke)
-    split = DEVELOPMENT if smoke else TEST
+    regime, scenario, seed, frozen, config = args
+    settings = settings_for(regime, config)
+    split = config.split
+    rows: list[dict[str, Any]] = []
+    labels: list[dict[str, Any]] = []
+
+    def run(method: Baseline, **kwargs: Any) -> StreamRun:
+        result = run_stream(method, scenario, settings, split, seed, **kwargs)
+        rows.extend(result.rows)
+        for level in label_selection(result):
+            labels.append(
+                {
+                    "method": method.name,
+                    "run": result.rows[0]["run"],
+                    "scenario": scenario.name,
+                    "master_seed": seed,
+                    **level,
+                }
+            )
+        return result
+
     schedule = FixedAuditSchedule(frozen.audits)
     stationary = BetaBelief.from_mean(frozen.prior_mean, frozen.strength)
     windowed = replace(stationary, window=frozen.window)
@@ -148,108 +211,98 @@ def evaluate(
         Baseline("B2", windowed, schedule),
         Baseline("B2-adaptive", adaptive, schedule),
     ]
-    rows = [
-        row
-        for method in methods
-        for row in run_stream(method, scenario, settings, split, seed).rows
-    ]
+    for method in methods:
+        run(method)
+    # B3 uses B2's tuned windowed belief unless a development run sets
+    # another prior strength.
+    strength = config.b3_strength or frozen.strength
+    b3_stationary = BetaBelief.from_mean(frozen.prior_mean, strength)
+    b3_windowed = replace(b3_stationary, window=frozen.window)
     plan_seed = 406_000_000 + split * 1_000_000 + scenario.index * 1000 + seed
     planner = RolloutPlanner(
-        windowed,
+        b3_windowed,
         future_graph_bank(settings, plan_seed),
         plan_seed,
-        RolloutSettings(samples=4, steps_per_task=3) if smoke else RolloutSettings(),
+        config.rollout,
         fixed=schedule,
         rule=settings.rule,
     )
-    if fallback:
-        rows.extend(
-            run_stream(
-                Baseline("B3-audit-only", windowed, None),
-                scenario,
-                settings,
-                split,
-                seed,
-                audit_planner=replace(planner, audit_mode="audit-only").wants_audit,
-            ).rows
+    if "audit-only" in config.arms:
+        run(
+            Baseline("B3-audit-only", b3_windowed, None),
+            audit_planner=replace(planner, audit_mode="audit-only").wants_audit,
         )
-    modes: tuple[AuditMode, ...] = () if fallback else ("adaptive", "fixed")
+    modes: tuple[AuditMode, ...] = ("adaptive", "fixed")
     for mode in modes:
-        rows.extend(
-            run_stream(
-                Baseline(f"B3-{mode}", windowed, None),
-                scenario,
-                settings,
-                split,
-                seed,
+        if mode in config.arms:
+            run(
+                Baseline(f"B3-{mode}", b3_windowed, None),
                 controller=replace(planner, audit_mode=mode),
-            ).rows
-        )
+            )
     collector = Baseline("collector", FixedBelief(frozen.c), schedule)
     replay, collection = collect_audits(collector, scenario, settings, split, seed)
     rows.extend(collection.rows)
+    labels.extend(
+        {
+            "method": collector.name,
+            "run": "end-to-end",
+            "scenario": scenario.name,
+            "master_seed": seed,
+            **level,
+        }
+        for level in label_selection(collection)
+    )
     for method in methods[-3:]:
-        rows.extend(
-            run_stream(method, scenario, settings, split, seed, replay=replay).rows
-        )
-    variants: tuple[tuple[str, BetaBelief, RolloutSettings], ...] = (
-        ()
-        if fallback
-        else (
-            ("B3-windowed", windowed, planner.config),
-            ("B3-stationary", stationary, planner.config),
-            ("B3-mean", windowed, replace(planner.config, belief_mode="mean")),
-        )
+        run(method, replay=replay)
+    variants = (
+        ("windowed", b3_windowed, planner.config),
+        ("stationary", b3_stationary, planner.config),
+        ("mean", b3_windowed, replace(planner.config, belief_mode="mean")),
     )
-    for name, belief, config in variants:
-        controlled = replace(planner, belief=belief, config=config, audit_mode="none")
-        rows.extend(
-            run_stream(
-                Baseline(name, belief, None),
-                scenario,
-                settings,
-                split,
-                seed,
-                replay=replay,
-                controller=partial(replayed_plan, controlled, replay),
-            ).rows
+    for arm, belief, rollout in variants:
+        if arm not in config.arms:
+            continue
+        controlled = replace(planner, belief=belief, config=rollout, audit_mode="none")
+        run(
+            Baseline(f"B3-{arm}", belief, None),
+            replay=replay,
+            controller=partial(replayed_plan, controlled, replay),
         )
-    for row in rows:
+    for row in rows + labels:
         row["q"], row["v"] = regime
-    return rows
+    return rows, labels
 
 
-def comparisons(
-    data: pd.DataFrame, smoke: bool, fallback: bool = False
-) -> list[dict[str, Any]]:
-    """Paired contrasts. In the fallback, C7 compares B3 choosing when to
-    audit with B2 (the same rule and belief on B2's fixed schedule); C6, C8
-    and C9 are not evaluated (D37, D38)."""
-    planner: tuple[tuple[str, str, str, str, bool], ...] = (
-        (("C7", "end-to-end", "B3-audit-only", "B2", False),)
-        if fallback
-        else (
-            ("C6", "controlled", "B3-windowed", "B3-stationary", True),
-            ("C7", "end-to-end", "B3-adaptive", "B3-fixed", False),
-            ("C8", "controlled", "B3-windowed", "B2", False),
-            ("C9", "controlled", "B3-windowed", "B3-mean", False),
-        )
-    )
-    contrasts = (
-        ("C1", "end-to-end", "B1", "B0-tuned", False),
-        *(("C2", "end-to-end", "B1", f"B0({c:g})", False) for c in FIXED_VALUES),
-        ("C3", "end-to-end", "B1", "B0-best", False),
-        ("C3", "end-to-end", "B1", "oracle", False),
-        ("C4", "controlled", "B2", "B1", True),
-        ("C4", "controlled", "B2-adaptive", "B1", True),
-        ("C5", "end-to-end", "B2", "B1", True),
-        ("C5", "end-to-end", "B2-adaptive", "B1", True),
-        *planner,
-    )
+# (contrast, run, left, right, after the change only)
+CONTRASTS: tuple[tuple[str, str, str, str, bool], ...] = (
+    ("C1", "end-to-end", "B1", "B0-tuned", False),
+    *(("C2", "end-to-end", "B1", f"B0({c:g})", False) for c in FIXED_VALUES),
+    ("C3", "end-to-end", "B1", "B0-best", False),
+    ("C3", "end-to-end", "B1", "oracle", False),
+    ("C4", "controlled", "B2", "B1", True),
+    ("C4", "controlled", "B2-adaptive", "B1", True),
+    ("C5", "end-to-end", "B2", "B1", True),
+    ("C5", "end-to-end", "B2-adaptive", "B1", True),
+    ("C6", "controlled", "B3-windowed", "B3-stationary", True),
+    ("C7", "end-to-end", "B3-adaptive", "B3-fixed", False),
+    # The fallback's C7: the same rule and belief on B2's fixed schedule.
+    ("C7", "end-to-end", "B3-audit-only", "B2", False),
+    ("C8", "controlled", "B3-windowed", "B2", False),
+    ("C9", "controlled", "B3-windowed", "B3-mean", False),
+)
+
+
+def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
+    """Paired contrasts between the methods that ran.
+
+    In the fallback only B3-audit-only runs, so C7 compares it with B2 and
+    C6, C8 and C9 are not evaluated (D37, D38).
+    """
     output = []
     for (q, v, scenario, run), group in data.groupby(["q", "v", "scenario", "run"]):
-        for label, protocol, left, right, after in contrasts:
-            if protocol != run:
+        present = set(group["method"])
+        for label, protocol, left, right, after in CONTRASTS:
+            if protocol != run or not {left, right} <= present:
                 continue
             begin = 3 if smoke else (40 if scenario.startswith("drift") else 30)
             tasks = (
@@ -276,72 +329,31 @@ def comparisons(
     return output
 
 
-def main() -> None:
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--workers", type=int, default=6)
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument(
-        "--smoke", action="store_true", help="Small development run; no test access."
-    )
-    group.add_argument(
-        "--final", action="store_true", help="Run the frozen D29 test grid."
-    )
-    parser.add_argument(
-        "--fallback",
-        action="store_true",
-        help="B3 missed the gate (D37, D38): B3 decides only when to audit.",
-    )
-    args = parser.parse_args()
-    if args.workers < 1:
-        parser.error("--workers must be positive")
-    regimes = REGIMES[:1] if args.smoke else REGIMES
-    seeds = SMOKE_SEEDS if args.smoke else FINAL_SEEDS
-    scenarios = pilot_scenarios(args.smoke)
-    manifest = args.output / "manifest.json"
-    if manifest.exists():
-        parser.error(
-            "Use a fresh output directory so a frozen run cannot be overwritten."
-        )
-    commit = _git("rev-parse", "HEAD") if args.smoke else frozen_commit()
-    args.output.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        frozen = dict(pool.map(tune, ((r, args.smoke) for r in regimes)))
-        manifest.write_text(
-            json.dumps(
-                {
-                    "base_commit": BASE,
-                    "checkout_commit": commit,
-                    "split": "development" if args.smoke else "test",
-                    "b3": "audit-only" if args.fallback else "full",
-                    "tuning_seeds": list(range(2 if args.smoke else 10)),
-                    "master_seeds": seeds,
-                    "settings": [asdict(settings_for(r, args.smoke)) for r in regimes],
-                    "scenarios": [asdict(s) for s in scenarios],
-                    "rollout": asdict(
-                        RolloutSettings(samples=4, steps_per_task=3)
-                        if args.smoke
-                        else RolloutSettings()
-                    ),
-                    "choices": [asdict(frozen[r]) for r in regimes],
-                },
-                indent=2,
-            )
-        )
-        jobs = [
-            (r, s, seed, frozen[r], args.smoke, args.fallback)
-            for r, s, seed in product(regimes, scenarios, seeds)
+def label_gap(counts: pd.DataFrame) -> pd.DataFrame:
+    """The label gap (proposal, D34): accuracy of the audited answers minus
+    accuracy of all answers, per price setting, scenario, run, method and
+    reliability level. Methods that audit nothing have no audited accuracy.
+    """
+    keys = ["q", "v", "scenario", "run", "method", "reliability"]
+    totals = (
+        counts.groupby(keys)[
+            ["n_records", "right_records", "n_audited", "right_audited"]
         ]
-        task_path = args.output / "tasks.csv"
-        for number, rows in enumerate(pool.map(evaluate, jobs), 1):
-            pd.DataFrame(rows).to_csv(
-                task_path, index=False, mode="a", header=number == 1
-            )
-            if number == 1 or number % 10 == 0 or number == len(jobs):
-                print(f"{number}/{len(jobs)} paired streams", flush=True)
-    frame = pd.read_csv(task_path)
-    pd.DataFrame(comparisons(frame, args.smoke, args.fallback)).to_csv(
-        args.output / "comparisons.csv", index=False
+        .sum()
+        .reset_index()
+    )
+    totals["accuracy_all"] = totals["right_records"] / totals["n_records"]
+    audited = totals["n_audited"].where(totals["n_audited"] > 0)
+    totals["accuracy_audited"] = totals["right_audited"] / audited
+    totals["label_gap"] = totals["accuracy_audited"] - totals["accuracy_all"]
+    return totals
+
+
+def summarize(output: Path, smoke: bool) -> None:
+    """comparisons.csv, summary.csv and labels.csv from the run's raw files."""
+    frame = pd.read_csv(output / "tasks.csv")
+    pd.DataFrame(comparisons(frame, smoke)).to_csv(
+        output / "comparisons.csv", index=False
     )
     metrics = [
         "cost",
@@ -354,7 +366,194 @@ def main() -> None:
     ]
     frame.groupby(["q", "v", "scenario", "run", "method"])[
         metrics
-    ].mean().reset_index().to_csv(args.output / "summary.csv", index=False)
+    ].mean().reset_index().to_csv(output / "summary.csv", index=False)
+    label_gap(pd.read_csv(output / "label_counts.csv")).to_csv(
+        output / "labels.csv", index=False
+    )
+
+
+def _regime(text: str) -> tuple[float, float]:
+    q, v = text.split(":")
+    return float(q), float(v)
+
+
+def parse(argv: Sequence[str] | None = None) -> Namespace:
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--workers", type=int, default=6)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument(
+        "--smoke", action="store_true", help="Small development run; no test access."
+    )
+    group.add_argument(
+        "--development",
+        action="store_true",
+        help="The full grid on the development streams of D31 (test split, "
+        "master seeds 0-19).",
+    )
+    group.add_argument(
+        "--final", action="store_true", help="Run the frozen D29 test grid."
+    )
+    parser.add_argument(
+        "--fallback",
+        action="store_true",
+        help="B3 missed the gate (D37, D38): B3 decides only when to audit.",
+    )
+    development = parser.add_argument_group(
+        "development options", "Not allowed with --final."
+    )
+    development.add_argument("--seeds", type=int, help="Use the first N seeds.")
+    development.add_argument(
+        "--timeout-penalty", type=float, help="λ_T (default 10; D17: 5 and 20)."
+    )
+    development.add_argument("--rule", choices=RULES, help="C10: balanced-2.")
+    development.add_argument(
+        "--regimes", nargs="+", type=_regime, metavar="Q:V", help="Price settings."
+    )
+    development.add_argument(
+        "--scenarios", nargs="+", type=int, metavar="INDEX", help="Scenario indices."
+    )
+    development.add_argument(
+        "--b3-arms",
+        nargs="*",
+        choices=ARMS,
+        help="B3 arms to run (none: B0-B2 only).",
+    )
+    development.add_argument(
+        "--rollout-tasks", type=int, help="Rollout horizon in tasks (default 2)."
+    )
+    development.add_argument(
+        "--rollout-samples", type=int, help="Samples per decision (default 16)."
+    )
+    development.add_argument(
+        "--b3-prior-strength", type=float, help="B3's prior strength (default B2's)."
+    )
+    args = parser.parse_args(argv)
+    if args.workers < 1:
+        parser.error("--workers must be positive")
+    options = (
+        "seeds",
+        "timeout_penalty",
+        "rule",
+        "regimes",
+        "scenarios",
+        "b3_arms",
+        "rollout_tasks",
+        "rollout_samples",
+        "b3_prior_strength",
+    )
+    if args.final and any(getattr(args, name) is not None for name in options):
+        parser.error("The final run uses the frozen settings: no development options.")
+    if args.b3_arms is not None and args.fallback:
+        parser.error("Choose either --fallback or --b3-arms.")
+    if args.seeds is not None and not 2 <= args.seeds <= len(DEVELOPMENT_SEEDS):
+        parser.error(f"--seeds must be between 2 and {len(DEVELOPMENT_SEEDS)}.")
+    return args
+
+
+def configure(
+    args: Namespace,
+) -> tuple[
+    RunConfig, tuple[tuple[float, float], ...], tuple[Scenario, ...], tuple[int, ...]
+]:
+    """The run's configuration, price settings, scenarios and master seeds."""
+    rollout = (
+        RolloutSettings(samples=4, steps_per_task=3)
+        if args.smoke
+        else RolloutSettings()
+    )
+    if args.rollout_tasks is not None:
+        rollout = replace(rollout, tasks=args.rollout_tasks)
+    if args.rollout_samples is not None:
+        rollout = replace(rollout, samples=args.rollout_samples)
+    if args.b3_arms is not None:
+        arms = tuple(args.b3_arms)
+    else:
+        arms = FALLBACK_ARMS if args.fallback else FULL_ARMS
+    config = RunConfig(
+        smoke=args.smoke,
+        split=DEVELOPMENT if args.smoke else TEST,
+        timeout_penalty=(
+            TIMEOUT_PENALTY if args.timeout_penalty is None else args.timeout_penalty
+        ),
+        rule=args.rule or "conservative",
+        arms=arms,
+        rollout=rollout,
+        b3_strength=args.b3_prior_strength,
+    )
+    regimes = tuple(args.regimes) if args.regimes else REGIMES
+    if args.smoke and not args.regimes:
+        regimes = REGIMES[:1]
+    scenarios = pilot_scenarios(args.smoke)
+    if args.scenarios:
+        scenarios = tuple(s for s in scenarios if s.index in args.scenarios)
+    if args.smoke:
+        seeds = SMOKE_SEEDS
+    elif args.development:
+        seeds = DEVELOPMENT_SEEDS[: args.seeds or len(DEVELOPMENT_SEEDS)]
+    else:
+        seeds = FINAL_SEEDS
+    return config, regimes, scenarios, seeds
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    args = parse(argv)
+    config, regimes, scenarios, seeds = configure(args)
+    manifest = args.output / "manifest.json"
+    if manifest.exists():
+        raise SystemExit(
+            "Use a fresh output directory so a frozen run cannot be overwritten."
+        )
+    commit = frozen_commit() if args.final else _git("rev-parse", "HEAD")
+    args.output.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        frozen = dict(pool.map(tune, ((r, config) for r in regimes)))
+        manifest.write_text(
+            json.dumps(
+                {
+                    "base_commit": BASE,
+                    "checkout_commit": commit,
+                    "checkout_has_changes": bool(
+                        _git("status", "--porcelain", "--untracked-files=no")
+                    ),
+                    "mode": (
+                        "smoke"
+                        if args.smoke
+                        else "development" if args.development else "final"
+                    ),
+                    "split": "development" if config.split == DEVELOPMENT else "test",
+                    "b3": (
+                        "audit-only"
+                        if config.arms == FALLBACK_ARMS
+                        else "full" if config.arms == FULL_ARMS else list(config.arms)
+                    ),
+                    "tuning_seeds": list(range(2 if args.smoke else 10)),
+                    "master_seeds": list(seeds),
+                    "settings": [asdict(settings_for(r, config)) for r in regimes],
+                    "scenarios": [asdict(s) for s in scenarios],
+                    "rollout": asdict(config.rollout),
+                    "b3_prior_strength": config.b3_strength,
+                    "choices": [asdict(frozen[r]) for r in regimes],
+                },
+                indent=2,
+            )
+        )
+        jobs = [
+            (r, s, seed, frozen[r], config)
+            for r, s, seed in product(regimes, scenarios, seeds)
+        ]
+        task_path = args.output / "tasks.csv"
+        label_path = args.output / "label_counts.csv"
+        for number, (rows, labels) in enumerate(pool.map(evaluate, jobs), 1):
+            pd.DataFrame(rows).to_csv(
+                task_path, index=False, mode="a", header=number == 1
+            )
+            pd.DataFrame(labels).to_csv(
+                label_path, index=False, mode="a", header=number == 1
+            )
+            if number == 1 or number % 10 == 0 or number == len(jobs):
+                print(f"{number}/{len(jobs)} paired streams", flush=True)
+    summarize(args.output, args.smoke)
 
 
 if __name__ == "__main__":

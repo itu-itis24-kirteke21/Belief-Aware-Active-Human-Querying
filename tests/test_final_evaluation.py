@@ -1,10 +1,13 @@
-"""Checks for the final-run driver (D31, D33)."""
+"""Checks for the final-run driver (D31, D33) and its development runs."""
 
 from typing import Callable
 
+import numpy as np
+import pandas as pd
 import pytest
 
 from experiments import final_evaluation
+from experiments.protocol import DEVELOPMENT, TEST
 
 
 def test_final_seeds_skip_the_development_run() -> None:
@@ -39,3 +42,96 @@ def test_clean_pushed_head_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
     """A committed, pushed HEAD is the commit the manifest records."""
     monkeypatch.setattr(final_evaluation, "_git", _fake_git("", "origin/project"))
     assert final_evaluation.frozen_commit() == "abc123"
+
+
+def test_development_runs_the_reclassified_seeds_only() -> None:
+    """--development uses the earlier run's test-split seeds 0-19 (D31), never
+    the final seeds."""
+    args = final_evaluation.parse(["--development", "--output", "out"])
+    config, regimes, scenarios, seeds = final_evaluation.configure(args)
+    assert seeds == tuple(range(20)) and config.split == TEST
+    assert not set(seeds) & set(final_evaluation.FINAL_SEEDS)
+    assert regimes == final_evaluation.REGIMES and len(scenarios) == 6
+    assert config.arms == final_evaluation.FULL_ARMS
+    args = final_evaluation.parse(
+        ["--development", "--output", "out", "--seeds", "5", "--b3-arms"]
+    )
+    config, _, _, seeds = final_evaluation.configure(args)
+    assert seeds == tuple(range(5)) and config.arms == ()
+
+
+@pytest.mark.parametrize(
+    "option",
+    [["--rule", "balanced-2"], ["--timeout-penalty", "5"], ["--b3-arms", "fixed"]],
+)
+def test_final_run_takes_no_development_options(option: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        final_evaluation.parse(["--final", "--output", "out", *option])
+
+
+def test_development_options_reach_the_streams() -> None:
+    args = final_evaluation.parse(
+        [
+            "--development",
+            "--output",
+            "out",
+            "--timeout-penalty",
+            "20",
+            "--rule",
+            "balanced-2",
+            "--regimes",
+            "0.32:0.08",
+            "--rollout-tasks",
+            "4",
+        ]
+    )
+    config, regimes, _, _ = final_evaluation.configure(args)
+    settings = final_evaluation.settings_for(regimes[0], config)
+    assert regimes == ((0.32, 0.08),)
+    assert (settings.timeout_penalty, settings.rule) == (20.0, "balanced-2")
+    assert config.rollout.tasks == 4
+
+
+def test_label_gap_compares_audited_and_all_answers() -> None:
+    counts = pd.DataFrame(
+        [
+            ("B1", 0, 10, 7, 2, 2),
+            ("B1", 1, 10, 6, 2, 1),
+            ("B0", 0, 8, 6, 0, 0),
+        ],
+        columns=[
+            "method",
+            "master_seed",
+            "n_records",
+            "right_records",
+            "n_audited",
+            "right_audited",
+        ],
+    ).assign(q=0.16, v=0.08, scenario="s", run="end-to-end", reliability=0.7)
+    gap = final_evaluation.label_gap(counts).set_index("method")
+    assert gap.loc["B1", "accuracy_all"] == pytest.approx(13 / 20)
+    assert gap.loc["B1", "accuracy_audited"] == pytest.approx(3 / 4)
+    assert gap.loc["B1", "label_gap"] == pytest.approx(3 / 4 - 13 / 20)
+    assert np.isnan(gap.loc["B0", "accuracy_audited"])
+
+
+def test_label_counts_match_each_runs_audits() -> None:
+    """Every end-to-end run reports its records and the ones it audited."""
+    config = final_evaluation.RunConfig(smoke=True, split=DEVELOPMENT, arms=())
+    frozen = final_evaluation.Frozen(0.9, 0.9, 10.0, 1, 5, {4: 0.9})
+    scenario = final_evaluation.pilot_scenarios(True)[0]
+    rows, labels = final_evaluation.evaluate(
+        ((0.16, 0.08), scenario, 0, frozen, config)
+    )
+    tasks, counts = pd.DataFrame(rows), pd.DataFrame(labels)
+    end_to_end = tasks[tasks["run"] == "end-to-end"]
+    audits = end_to_end.groupby("method")["n_audits"].sum()
+    audited = (
+        counts[counts["run"] == "end-to-end"]
+        .groupby("method")["n_audited"]
+        .sum()
+        .reindex(audits.index, fill_value=0)
+    )
+    assert audits["B1"] > 0
+    assert audited.tolist() == audits.tolist()
+    assert set(counts["reliability"]) <= set(scenario.schedule)

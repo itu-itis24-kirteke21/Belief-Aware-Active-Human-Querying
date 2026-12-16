@@ -243,7 +243,12 @@ def run_task(
     decisions: list[str] = []
     # Whether an execution failed after the last query (PlanningView).
     failed_since_query = False
+    # The outputs at each failed execution, for a planner (PlanningView).
+    failed_outputs: list[tuple[bool, ...]] = []
     graph_view: GraphView | None = None
+
+    def public_outputs(outputs: dict[Module, Any]) -> tuple[bool, ...]:
+        return tuple(bool(outputs[m]) for m in module_graph.topo_order)
 
     def execute(action: object) -> None:
         nonlocal correct, timesteps, n_executions, task_cost, failed_since_query
@@ -253,6 +258,10 @@ def run_task(
         task_cost += correct_answer_cost if correct else incorrect_answer_cost
         failed_since_query = not correct
         decisions.append("E")
+        if planned and not correct:
+            # The executed action came from these outputs; no expert call.
+            _, outputs, _ = policy.forward_pass_only(state)
+            failed_outputs.append(public_outputs(outputs))
 
     def record_query(cost: float, queried: bool, module: Module | None) -> None:
         nonlocal query_cost, n_queries, timesteps, failed_since_query
@@ -281,7 +290,7 @@ def run_task(
             graph_view = GraphView.observe(module_graph)
         return PlanningView(
             graph_view,
-            tuple(bool(outputs[m]) for m in module_graph.topo_order),
+            public_outputs(outputs),
             view,
             stream.num_tasks - view.task - 1,
             stream.audit_cost,
@@ -289,6 +298,7 @@ def run_task(
             stream.max_audits_per_task,
             timeout_penalty,
             failed_since_query,
+            tuple(failed_outputs),
         )
 
     def wants_audit() -> bool:

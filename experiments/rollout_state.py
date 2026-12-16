@@ -1,6 +1,7 @@
 """Public state passed from the evaluator to a rollout controller."""
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Callable, Literal
 
 from experiments.task_stream import StreamView
@@ -23,6 +24,15 @@ class GraphView:
     parents: tuple[tuple[int, ...], ...]
     confidence: tuple[float, ...]
     query_costs: tuple[float, ...]
+
+    @cached_property
+    def sorted_parents(self) -> tuple[tuple[int, ...], ...]:
+        """Each module's parents in name order, the order of an input
+        snapshot (names are unique)."""
+        return tuple(
+            tuple(sorted(parents, key=self.names.__getitem__))
+            for parents in self.parents
+        )
 
     @classmethod
     def observe(cls, graph: ModuleGraph) -> "GraphView":
@@ -51,6 +61,10 @@ class PlanningView:
     audit_cap: int | None
     timeout_penalty: float
     failed_since_query: bool = False
+    # The module outputs (topological order, root first) at each failed
+    # execution of this task. The policy computed them itself and saw the
+    # failure (D18); executing again at the same outputs fails again.
+    failed_outputs: tuple[tuple[bool, ...], ...] = ()
 
 
 Controller = Callable[[PlanningView], Action]

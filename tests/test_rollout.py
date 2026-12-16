@@ -23,6 +23,7 @@ from experiments.rollout import (
     _observed_confidence,
     _reference,
     _World,
+    after_failure,
     audit_pool,
     confident,
     fresh_round,
@@ -135,9 +136,9 @@ def test_query_creates_a_future_audit_opportunity_when_pool_starts_empty(monkeyp
         return original(self, view)
 
     monkeypatch.setattr(FixedAuditSchedule, "__call__", capture)
-    planner._trajectory(
-        state, Action("query", 1), 0.8, (graph(),), np.random.default_rng(7)
-    )
+    future = (graph(),)
+    start = planner._branch_start(state, 0.8, future, np.random.default_rng(7))
+    planner._trajectory(state, Action("query", 1), 0.8, future, *start)
     assert len(seen) == 1 and seen[0].task == state.stream.task
 
 
@@ -273,6 +274,146 @@ def test_equal_public_observations_do_not_reveal_the_hidden_schedule():
         return public
 
     assert observe(0.6) == observe(0.9)
+
+
+# B3's repair after the development run (TASKS.md, I1-I2; D39): the rollout
+# knows where this task's executions failed.
+
+
+def chain(c_a: float = 0.9, c_action: float = 0.6) -> GraphView:
+    """state -> A -> action."""
+    return GraphView(
+        ("state", "A", "action"),
+        ((), (0,), (1,)),
+        (1.0, c_a, c_action),
+        (0.0, 0.1, 0.1),
+    )
+
+
+def failed_at(
+    view: GraphView, outputs: tuple[bool, ...], failed: tuple[tuple[bool, ...], ...]
+) -> PlanningView:
+    return PlanningView(
+        view,
+        outputs,
+        StreamView(0, len(failed), 10, (), (), False),
+        0,
+        0.1,
+        5,
+        3,
+        10.0,
+        bool(failed),
+        failed,
+    )
+
+
+def test_runner_reports_the_outputs_of_failed_executions():
+    """After each failed execution the planner sees the outputs it failed
+    at; without queries they stay the same, so they repeat."""
+    settings = StreamSettings(num_modules=5, num_failures=2, horizon=4)
+    failing = 0
+    for seed in range(6):
+        views: list[PlanningView] = []
+
+        def controller(view: PlanningView) -> Action:
+            views.append(view)
+            return EXECUTE
+
+        run = run_stream(
+            Baseline("execute", BetaBelief(3.0, 1.0), None),
+            stationary(0, "test", 0.9, 1),
+            settings,
+            DEVELOPMENT,
+            seed,
+            controller=controller,
+        )
+        if run.rows[0]["success"]:
+            continue
+        failing += 1
+        assert [view.failed_outputs for view in views] == [
+            (views[0].outputs,) * index for index in range(len(views))
+        ]
+    assert failing
+
+
+def test_failed_execution_fixes_the_world_draw():
+    """A failed output vector never succeeds again, and the hidden values
+    follow the exact conditional, P(A wrong | failure) = (1 - p_A) /
+    (1 - p_A p_action), with or without keyed draws."""
+    view = chain(0.9, 0.6)
+    outputs = (True, True, True)
+    state = failed_at(view, outputs, (outputs,))
+    draws = 3000
+    for keyed in (False, True):
+        wrong = 0
+        for seed in range(draws):
+            world = _World.from_observation(
+                state,
+                0.9,
+                np.random.default_rng(seed),
+                keyed=seed if keyed else None,
+            )
+            simulated, _, keys = world.forward(0.9)
+            assert tuple(simulated) == outputs
+            assert not world.succeeds(simulated, keys)
+            assert any(world.target(key) != bit for key, bit in zip(keys, outputs[1:]))
+            wrong += world.target(keys[0]) != outputs[1]
+        assert wrong / draws == pytest.approx(0.1 / (1 - 0.9 * 0.6), abs=0.03)
+
+
+def test_every_failed_vector_gets_a_wrong_output():
+    view = chain(0.99, 0.99)
+    first, second = (True, False, True), (True, True, True)
+    state = failed_at(view, second, (first, second))
+    for seed in range(200):
+        world = _World.from_observation(state, 0.95, np.random.default_rng(seed))
+        for vector in (first, second):
+            keys = [world.context(node, vector) for node in (1, 2)]
+            assert any(world.target(k) != vector[n] for k, n in zip(keys, (1, 2)))
+
+
+def test_planner_does_not_execute_again_where_execution_failed():
+    view = chain(0.9, 0.95)
+    outputs = (True, True, True)
+    planner = RolloutPlanner(
+        BetaBelief(9.0, 1.0),
+        (view,),
+        5,
+        RolloutSettings(samples=32),
+        audit_mode="none",
+    )
+    assert planner.scores(failed_at(view, outputs, ()))[EXECUTE] < 1.0
+    stuck = failed_at(view, outputs, (outputs,))
+    assert planner.scores(stuck)[EXECUTE] >= 1.0
+    assert planner(stuck) != EXECUTE
+
+
+def test_confidences_after_a_failure():
+    """A failure makes the doubtful modules more doubtful; sure ones stay."""
+    confidence = after_failure([1.0, 1.0, 0.9, 0.5])
+    assert confidence[:2] == [1.0, 1.0]
+    assert confidence[2] == pytest.approx((0.9 - 0.45) / 0.55)
+    assert confidence[3] == pytest.approx((0.5 - 0.45) / 0.55)
+    assert after_failure([1.0, 1.0, 1.0]) == [1.0, 1.0, 1.0]
+
+
+def test_reference_does_not_ask_about_a_module_the_robot_is_sure_of():
+    """A first answer replaces the robot's output, so it is right with the
+    assumed reliability; equal costs go to the less confident module."""
+    view = GraphView(
+        ("state", "A", "B", "action"),
+        ((), (0,), (0,), (1, 2)),
+        (1.0, 1.0, 0.9, 0.9),
+        (0.0, 0.1, 0.1, 0.1),
+    )
+    confidence = [1.0, 1.0, 0.95, 0.92]
+    answered = [False, False, True, True]
+    _, queries, _ = _reference(view, confidence, 0.9, 10, False, 10.0, answered)
+    assert queries == (Action("query", 3), Action("query", 2), Action("query", 1))
+    # Without the answered flags, every module counts as answered (the
+    # earlier rule) and A ties with the others.
+    _, queries, _ = _reference(view, confidence, 0.9, 10, False, 10.0)
+    assert queries[0] == Action("query", 3)
 
 
 # The fallback (D38): B3 decides only when to audit; the plug-in rule
