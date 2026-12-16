@@ -10,6 +10,8 @@ from modular_query.module_graph import ModuleGraph
 
 @dataclass(frozen=True)
 class Action:
+    """A decision: execute, query a module (by index) or audit."""
+
     kind: Literal["execute", "query", "audit"]
     module: int | None = None
 
@@ -20,6 +22,9 @@ AUDIT = Action("audit")
 
 @dataclass(frozen=True)
 class GraphView:
+    """The public part of a task graph: names, parents, the robot's
+    confidences and query prices, in topological order (root first)."""
+
     names: tuple[str, ...]
     parents: tuple[tuple[int, ...], ...]
     confidence: tuple[float, ...]
@@ -52,6 +57,8 @@ class GraphView:
 
 @dataclass(frozen=True)
 class PlanningView:
+    """Everything a planner may see at a decision step (D18)."""
+
     graph: GraphView
     outputs: tuple[bool, ...]
     stream: StreamView

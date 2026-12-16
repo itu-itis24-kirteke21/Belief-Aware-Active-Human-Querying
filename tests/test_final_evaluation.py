@@ -2,7 +2,6 @@
 
 from typing import Callable
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -57,7 +56,7 @@ def test_development_runs_the_reclassified_seeds_only() -> None:
         ["--development", "--output", "out", "--seeds", "5", "--b3-arms"]
     )
     config, _, _, seeds = final_evaluation.configure(args)
-    assert seeds == tuple(range(5)) and config.arms == ()
+    assert seeds == tuple(range(5)) and not config.arms
 
 
 @pytest.mark.parametrize(
@@ -65,11 +64,13 @@ def test_development_runs_the_reclassified_seeds_only() -> None:
     [["--rule", "balanced-2"], ["--timeout-penalty", "5"], ["--b3-arms", "fixed"]],
 )
 def test_final_run_takes_no_development_options(option: list[str]) -> None:
+    """The final run cannot change the frozen settings."""
     with pytest.raises(SystemExit):
         final_evaluation.parse(["--final", "--output", "out", *option])
 
 
 def test_development_options_reach_the_streams() -> None:
+    """Timeout penalty, rule, prices and horizon reach the run."""
     args = final_evaluation.parse(
         [
             "--development",
@@ -93,6 +94,7 @@ def test_development_options_reach_the_streams() -> None:
 
 
 def test_label_gap_compares_audited_and_all_answers() -> None:
+    """The gap is audited minus overall accuracy, pooled over seeds."""
     counts = pd.DataFrame(
         [
             ("B1", 0, 10, 7, 2, 2),
@@ -112,7 +114,7 @@ def test_label_gap_compares_audited_and_all_answers() -> None:
     assert gap.loc["B1", "accuracy_all"] == pytest.approx(13 / 20)
     assert gap.loc["B1", "accuracy_audited"] == pytest.approx(3 / 4)
     assert gap.loc["B1", "label_gap"] == pytest.approx(3 / 4 - 13 / 20)
-    assert np.isnan(gap.loc["B0", "accuracy_audited"])
+    assert pd.isna(gap.loc["B0", "accuracy_audited"])
 
 
 def test_label_counts_match_each_runs_audits() -> None:

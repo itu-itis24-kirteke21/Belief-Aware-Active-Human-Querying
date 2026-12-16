@@ -92,6 +92,8 @@ def frozen_commit() -> str:
 
 @dataclass(frozen=True)
 class Frozen:
+    """The B0-B2 choices tuned for one price setting on development seeds."""
+
     c: float
     prior_mean: float
     strength: float
@@ -119,6 +121,7 @@ class RunConfig:
 
 
 def settings_for(regime: tuple[float, float], config: RunConfig) -> StreamSettings:
+    """The stream settings of one price setting in this run."""
     return StreamSettings(
         query_cost=regime[0],
         audit_cost=regime[1],
@@ -189,12 +192,12 @@ def tune(
             c: {s.index: fixed_costs[(regime, (c, s.index))] for s in scenarios}
             for c in FIXED_VALUES
         }
-        c = min(FIXED_VALUES, key=lambda c: mean(fixed[c].values()))
-        best_fixed = {
-            s.index: min(FIXED_VALUES, key=lambda c: fixed[c][s.index])
-            for s in scenarios
-        }
-        chosen[regime] = (c, best_fixed)
+        pooled = {c: mean(fixed[c].values()) for c in FIXED_VALUES}
+        best_fixed = {}
+        for s in scenarios:
+            alone = {c: fixed[c][s.index] for c in FIXED_VALUES}
+            best_fixed[s.index] = min(FIXED_VALUES, key=alone.__getitem__)
+        chosen[regime] = (min(FIXED_VALUES, key=pooled.__getitem__), best_fixed)
 
     def prior(regime: Regime) -> float:
         # A proper Beta prior has positive mass on both outcomes.
@@ -208,10 +211,10 @@ def tune(
             for pair in pairs
         }
     )
-    b1_choice = {
-        regime: min(pairs, key=lambda pair: b1_costs[(regime, pair)])
-        for regime in regimes
-    }
+    b1_choice = {}
+    for regime in regimes:
+        scored = {pair: b1_costs[(regime, pair)] for pair in pairs}
+        b1_choice[regime] = min(pairs, key=scored.__getitem__)
     b2_costs = costs(
         {
             (regime, w): b2(
@@ -227,13 +230,15 @@ def tune(
     frozen = {}
     for regime in regimes:
         strength, k = b1_choice[regime]
-        window = min(WINDOWS, key=lambda w: b2_costs[(regime, w)])
+        scored_windows = {w: b2_costs[(regime, w)] for w in WINDOWS}
+        window = min(WINDOWS, key=scored_windows.__getitem__)
         c, best_fixed = chosen[regime]
         frozen[regime] = Frozen(c, prior(regime), strength, k, window, best_fixed)
     return frozen
 
 
 def pilot_scenarios(smoke: bool) -> tuple[Scenario, ...]:
+    """The scenarios of the run: the six D29 scenarios, or one short smoke scenario."""
     if smoke:
         return (replace(SCENARIOS[4], schedule=(0.9,) * 3 + (0.6,) * 3),)
     return SCENARIOS
@@ -376,10 +381,11 @@ def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
         for label, protocol, left, right, after in CONTRASTS:
             if protocol != run or not {left, right} <= present:
                 continue
-            begin = 3 if smoke else (40 if scenario.startswith("drift") else 30)
+            name = str(scenario)
+            begin = 3 if smoke else (40 if name.startswith("drift") else 30)
             tasks = (
                 range(begin, int(group["task"].max()) + 1)
-                if after and not scenario.startswith("stationary")
+                if after and not name.startswith("stationary")
                 else None
             )
             for metric in ("cost", "success"):
@@ -387,16 +393,16 @@ def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
                     per_seed(group, metric, tasks), left, right, metric
                 )
                 output.append(
-                    dict(
-                        q=q,
-                        v=v,
-                        scenario=scenario,
-                        contrast=label,
-                        left=left,
-                        right=right,
-                        metric=metric,
+                    {
+                        "q": q,
+                        "v": v,
+                        "scenario": scenario,
+                        "contrast": label,
+                        "left": left,
+                        "right": right,
+                        "metric": metric,
                         **result,
-                    )
+                    }
                 )
     return output
 
@@ -471,6 +477,7 @@ def _regime(text: str) -> tuple[float, float]:
 
 
 def parse(argv: Sequence[str] | None = None) -> Namespace:
+    """Parse and check the command line."""
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=6)
@@ -587,6 +594,7 @@ def configure(
     scenarios = pilot_scenarios(args.smoke)
     if args.scenarios:
         scenarios = tuple(s for s in scenarios if s.index in args.scenarios)
+    seeds: tuple[int, ...]
     if args.smoke:
         seeds = SMOKE_SEEDS
     elif args.development:
@@ -597,6 +605,7 @@ def configure(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """Tune, write the manifest, run the paired streams and summarize them."""
     args = parse(argv)
     config, regimes, scenarios, seeds = configure(args)
     manifest = args.output / "manifest.json"

@@ -61,11 +61,13 @@ def future_graph_bank(
 def replayed_plan(
     planner: RolloutPlanner, replay: ReplayedAudits, view: PlanningView
 ) -> Action:
+    """Plan with the collector's replayed audits in place of the method's own."""
     stream = replace(replay.view(view.stream), can_audit=False)
     return planner(replace(view, stream=stream))
 
 
 def run_pilot(args: Namespace) -> dict:
+    """Run the pilot on development seeds and return its record."""
     settings = StreamSettings(
         num_modules=args.nodes,
         num_failures=min(args.failures, args.nodes - 1),
@@ -229,6 +231,7 @@ def run_pilot(args: Namespace) -> dict:
 
 
 def main() -> None:
+    """Parse the command line and print the pilot record as JSON."""
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--nodes", type=int, default=5)
     parser.add_argument("--failures", type=int, default=2)
@@ -262,7 +265,8 @@ def main() -> None:
         or min(args.query_cost, args.audit_cost, args.prior_strength) <= 0
     ):
         parser.error(
-            "Use 2–10 nodes, at least two seeds and tasks, and positive rollout budgets and costs."
+            "Use 2–10 nodes, at least two seeds and tasks, and positive rollout"
+            " budgets and costs."
         )
     print(json.dumps(run_pilot(args), indent=2))
 

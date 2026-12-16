@@ -28,6 +28,9 @@ _REDRAWS = 64
 
 @dataclass(frozen=True)
 class RolloutSettings:
+    """Budgets of the rollout: samples, horizon in tasks, simulated decisions
+    per task, query candidates, and how reliability enters (sampled or mean)."""
+
     samples: int = 16
     tasks: int = 2
     steps_per_task: int = 8
@@ -151,6 +154,7 @@ class _World:
         return _keyed_uniform(self.keyed, key[0], inputs, purpose, index)
 
     def context(self, node: int, outputs: list[bool] | tuple[bool, ...]) -> Context:
+        """The snapshot of a module: its index and its parents' outputs by name."""
         names = self.graph.names
         return (
             node,
@@ -165,6 +169,8 @@ class _World:
         random: np.random.Generator,
         keyed: int | None = None,
     ) -> "_World":
+        """The current task's world, drawn given the task's answers and failed
+        executions."""
         graph, outputs = observation.graph, observation.outputs
         world = cls(graph, outputs[0], random, reliability, keyed=keyed)
         for record in observation.stream.records:
@@ -288,6 +294,7 @@ class _World:
         )
 
     def target(self, key: Context) -> bool:
+        """The hidden correct value at a snapshot, drawn once."""
         if key not in self.targets:
             uniform = self._uniform(key, 0, self.redraws.get(key, 0))
             if key in self.answers:
@@ -307,6 +314,7 @@ class _World:
         return self.targets[key]
 
     def robot_bit(self, key: Context) -> bool:
+        """The robot's output at a snapshot, drawn once at its confidence."""
         if key not in self.raw:
             target = self.target(key)
             self.raw[key] = target ^ bool(
@@ -315,6 +323,8 @@ class _World:
         return self.raw[key]
 
     def forward(self, estimate: float) -> tuple[list[bool], list[float], list[Context]]:
+        """Outputs, confidences and snapshots of a forward pass, with combined
+        answers at the assumed reliability."""
         outputs, confidence, contexts = [self.root], [1.0], []
         for node in range(1, len(self.graph.names)):
             key = self.context(node, outputs)
@@ -333,6 +343,7 @@ class _World:
         return [False] + [key in self.answers for key in keys]
 
     def query(self, key: Context) -> tuple[bool, bool]:
+        """A simulated answer at a snapshot and whether it is right."""
         target = self.target(key)
         index = len(self.answers.get(key, ()))
         right = bool(self._uniform(key, 2, index) < self.reliability)
@@ -341,6 +352,7 @@ class _World:
         return answer, right
 
     def succeeds(self, outputs: list[bool], keys: list[Context]) -> bool:
+        """Whether executing at these outputs succeeds in this world."""
         # Conservative all-correct event (D18). No true action or gate code.
         # The same outputs give the same action, so a failed vector fails
         # again; condition() makes the hidden values agree with that.
@@ -589,6 +601,7 @@ class RolloutPlanner:
         return audit < min(scores.values())
 
     def scores(self, observation: PlanningView) -> dict[Action, float]:
+        """Each candidate action's mean simulated cost over the samples."""
         view = observation.stream
         left = view.horizon - view.steps_used
         estimate = self.belief(view)
@@ -853,7 +866,8 @@ class RolloutPlanner:
                 if step == start.horizon:
                     total += observation.timeout_penalty
                 else:
-                    # Charge a priced terminal approximation at the truncated search boundary.
+                    # Charge a priced terminal approximation at the truncated
+                    # search boundary.
                     estimate = self.belief(
                         StreamView(
                             task,

@@ -36,12 +36,14 @@ from experiments.task_stream import AnswerRecord, AuditResult, StreamView, TaskS
 
 
 def graph(confidence: float = 0.55, query_cost: float = 0.01) -> GraphView:
+    """A one-module graph: state -> action."""
     return GraphView(
         ("state", "action"), ((), (0,)), (1.0, confidence), (0.0, query_cost)
     )
 
 
 def observation(graph_view: GraphView | None = None) -> PlanningView:
+    """A decision step of task 1 with one answer from task 0 to audit."""
     record = AnswerRecord(0, 0, "action", (("state", True),), True)
     return PlanningView(
         graph_view or graph(),
@@ -56,6 +58,7 @@ def observation(graph_view: GraphView | None = None) -> PlanningView:
 
 
 def test_audit_can_change_the_next_query():
+    """A label changes the belief, and with it the planner's next query."""
     view = observation(graph(0.70, 0.08)).stream
     belief = BetaBelief(3.0, 1.0)
     next_view = replace(view, task=2)
@@ -71,6 +74,8 @@ def test_audit_can_change_the_next_query():
 
 
 def test_audit_decision_responds_to_price_and_empty_pool():
+    """Audit is scored only when the pool has records, and a high price
+    makes it worse."""
     state = observation()
     planner = RolloutPlanner(
         BetaBelief(3.0, 1.0),
@@ -87,6 +92,7 @@ def test_audit_decision_responds_to_price_and_empty_pool():
 
 
 def test_public_audit_pool_excludes_current_expired_and_audited_records():
+    """The pool is D28's: unaudited records of the last five tasks."""
     current = observation().stream.records[0]
     records = tuple(replace(current, record_id=i, task=i) for i in range(8))
     view = StreamView(7, 0, 4, records, (AuditResult(records[5], False, 6),), True)
@@ -94,6 +100,7 @@ def test_public_audit_pool_excludes_current_expired_and_audited_records():
 
 
 def test_world_keeps_answers_anchored_to_their_input_context():
+    """An answer applies to its own input snapshot only."""
     structure = GraphView(
         ("state", "A", "action"),
         ((), (0,), (1,)),
@@ -120,6 +127,7 @@ def test_world_keeps_answers_anchored_to_their_input_context():
 
 
 def test_query_creates_a_future_audit_opportunity_when_pool_starts_empty(monkeypatch):
+    """A simulated query can be audited at the next task."""
     state = observation()
     state = replace(state, stream=replace(state.stream, records=(), can_audit=False))
     planner = RolloutPlanner(
@@ -143,6 +151,8 @@ def test_query_creates_a_future_audit_opportunity_when_pool_starts_empty(monkeyp
 
 
 def test_old_label_uses_acquisition_history_for_windowed_planning():
+    """A windowed belief draws an old record's label from the window that
+    ended at its acquisition."""
     record = replace(observation().stream.records[0], task=1)
     known_old = AuditResult(replace(record, record_id=1, task=0), False, 2)
     known_new = AuditResult(replace(record, record_id=2, task=5), True, 6)
@@ -159,6 +169,7 @@ def test_old_label_uses_acquisition_history_for_windowed_planning():
 
 
 def stationary_planner() -> RolloutPlanner:
+    """A planner with a stationary belief."""
     return RolloutPlanner(BetaBelief(9.0, 1.0), (graph(),), 3, RolloutSettings())
 
 
@@ -208,6 +219,7 @@ def test_current_task_answer_is_judged_against_the_sampled_world():
 
 
 def test_real_runner_exposes_public_actions_and_charges_uniform_audit():
+    """The real runner takes the controller's actions and charges audits."""
     policy_views = []
 
     def controller(view: PlanningView) -> Action:
@@ -240,6 +252,7 @@ def test_real_runner_exposes_public_actions_and_charges_uniform_audit():
 
 
 def test_equal_public_observations_do_not_reveal_the_hidden_schedule():
+    """Same public history, same decisions, whatever the reliability (V8)."""
     planner = RolloutPlanner(
         BetaBelief(3.0, 1.0), (graph(),), 123, RolloutSettings(samples=4)
     )
@@ -293,6 +306,7 @@ def chain(c_a: float = 0.9, c_action: float = 0.6) -> GraphView:
 def failed_at(
     view: GraphView, outputs: tuple[bool, ...], failed: tuple[tuple[bool, ...], ...]
 ) -> PlanningView:
+    """A decision step of the chain graph after the given failures."""
     return PlanningView(
         view,
         outputs,
@@ -307,27 +321,32 @@ def failed_at(
     )
 
 
+def executions_only(seed: int) -> tuple[bool, list[PlanningView]]:
+    """Run one task that only executes; its success and the views it saw."""
+    views: list[PlanningView] = []
+
+    def controller(view: PlanningView) -> Action:
+        views.append(view)
+        return EXECUTE
+
+    run = run_stream(
+        Baseline("execute", BetaBelief(3.0, 1.0), None),
+        stationary(0, "test", 0.9, 1),
+        StreamSettings(num_modules=5, num_failures=2, horizon=4),
+        DEVELOPMENT,
+        seed,
+        controller=controller,
+    )
+    return run.rows[0]["success"], views
+
+
 def test_runner_reports_the_outputs_of_failed_executions():
     """After each failed execution the planner sees the outputs it failed
     at; without queries they stay the same, so they repeat."""
-    settings = StreamSettings(num_modules=5, num_failures=2, horizon=4)
     failing = 0
     for seed in range(6):
-        views: list[PlanningView] = []
-
-        def controller(view: PlanningView) -> Action:
-            views.append(view)
-            return EXECUTE
-
-        run = run_stream(
-            Baseline("execute", BetaBelief(3.0, 1.0), None),
-            stationary(0, "test", 0.9, 1),
-            settings,
-            DEVELOPMENT,
-            seed,
-            controller=controller,
-        )
-        if run.rows[0]["success"]:
+        success, views = executions_only(seed)
+        if success:
             continue
         failing += 1
         assert [view.failed_outputs for view in views] == [
@@ -362,6 +381,7 @@ def test_failed_execution_fixes_the_world_draw():
 
 
 def test_every_failed_vector_gets_a_wrong_output():
+    """With two failed vectors, each has a wrong output in every draw."""
     view = chain(0.99, 0.99)
     first, second = (True, False, True), (True, True, True)
     state = failed_at(view, second, (first, second))
@@ -373,6 +393,7 @@ def test_every_failed_vector_gets_a_wrong_output():
 
 
 def test_planner_does_not_execute_again_where_execution_failed():
+    """Executing again at failed outputs costs at least a failure."""
     view = chain(0.9, 0.95)
     outputs = (True, True, True)
     planner = RolloutPlanner(
@@ -453,6 +474,7 @@ def plug_in_controller(rule, estimate):
 
 
 def without_method(rows):
+    """Rows without the method name and CPU time."""
     return [{k: v for k, v in r.items() if k not in ("method", "cpu_s")} for r in rows]
 
 
@@ -503,6 +525,7 @@ def test_audit_planner_with_b2s_schedule_reproduces_b2(rule):
 
 
 def audit_only_planner(belief: BetaBelief | None = None) -> RolloutPlanner:
+    """A fallback planner on the one-module graph."""
     return RolloutPlanner(
         belief or BetaBelief(1.0, 1.0),
         (graph(),),
@@ -520,11 +543,13 @@ def test_audit_only_buys_an_audit_that_unblocks_the_rule():
 
 
 def test_audit_only_declines_an_expensive_audit():
+    """An audit worth less than its price is not bought."""
     planner = audit_only_planner()
     assert not planner.wants_audit(replace(observation(), audit_cost=100.0))
 
 
 def test_audit_only_never_audits_with_an_empty_pool():
+    """No audit without a record to audit or a step to spare."""
     planner = audit_only_planner()
     state = observation()
     closed = replace(state, stream=replace(state.stream, records=(), can_audit=False))
@@ -539,6 +564,7 @@ def test_audit_only_never_audits_with_an_empty_pool():
 
 
 def test_audit_only_mode_is_used_only_as_an_audit_planner():
+    """The fallback planner decides audits only."""
     planner = audit_only_planner()
     with pytest.raises(ValueError):
         planner(observation())
@@ -560,6 +586,7 @@ def test_audit_only_mode_is_used_only_as_an_audit_planner():
 
 
 def test_audit_only_planner_runs_a_stream():
+    """The fallback planner runs a stream within the caps."""
     settings = StreamSettings(num_modules=5, num_failures=2, horizon=8)
     belief = BetaBelief.from_mean(0.9, 2, window=3)
     planner = RolloutPlanner(
