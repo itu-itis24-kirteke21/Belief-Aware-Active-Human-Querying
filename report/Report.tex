@@ -1,0 +1,517 @@
+% Final report draft. Build with XeLaTeX (twice), as the proposal.
+% Sections marked "after the final run" wait for the frozen test (TASKS.md,
+% A5-A7, F6, I8-I9); everything else is written from the proposal and the
+% development runs (TASKS.md, F7 and A8).
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,tabularx}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Belief-Aware Active Human Querying for Modular Robot Failure Recovery},
+  pdfauthor={\.{I}brahim Bancar, Furkan K\i{}rteke, Alperen Sa\u{g}lam}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2em}
+\setlist[itemize]{leftmargin=*,nosep,topsep=2pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\Query}{\mathrm{Q}}
+\newcommand{\Audit}{\mathrm{A}}
+\newcommand{\Execute}{\mathrm{E}}
+% Placeholders for results of the final run.
+\newcommand{\pending}[1]{\textcolor{red!70!black}{[#1]}}
+\title{\vspace{-1.3cm}\Large\bfseries Belief-Aware Active Human Querying\\
+for Modular Robot Failure Recovery}
+\author{\.{I}brahim Bancar\qquad Furkan K\i{}rteke\qquad Alperen Sa\u{g}lam\\[3pt]
+\normalsize Istanbul Technical University\;--\;AI and Data Engineering\\
+\normalsize YZV406E Robotics, Fall 2026\;|\;Final Report (draft)}
+\date{\small December 2026}
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\begin{abstract}
+A robot that recovers from a failure can try again, ask a person about one
+of its modules, or pay to check whether an answer the person gave earlier
+was right. We call this paid check an audit. The person's reliability is
+unknown and may change, and every action has a price. We compare three ways
+of handling the reliability in the modular recovery framework of Banerjee et
+al.: a fixed assumed value (B0), a value learned from audits (B1, and B2 with
+a recency window), and a belief-aware rollout planner (B3) that values an
+audit by its effect on later decisions. \pending{One sentence per hypothesis
+after the final run.}
+\end{abstract}
+
+\section{Introduction}
+When a robot is unsure how to recover from a failure, it can try again, ask a
+person for a correction, or check whether a previous answer was right. Each
+interaction takes effort, and a person's answers may become more or less
+reliable over time. We ask when checking an old answer helps the robot make
+better recovery decisions on later tasks, and we test this in simulation by
+measuring task success and the total cost of failures, questions and checks.
+
+For example, a feeding robot may ask where a piece of food is. If that
+location changes, a grasp suggested for the old location may no longer work.
+Checking the old grasp suggestion can still tell the robot how much to trust
+future advice. We call this paid check an \emph{audit}.
+
+Our contribution is a planner for modular robots that values an audit by its
+effect on later decisions (Section~\ref{sec:b3}), a simulator in which the
+person's reliability is hidden, may change between tasks and is learned only
+from audits (Section~\ref{sec:method}), and a preregistered paired evaluation
+against fixed and learned reliability baselines (Section~\ref{sec:design}).
+
+\section{Primary Reference and Related Work}
+Our primary reference is Banerjee et al.~\cite{modular} (HRI 2026). Their
+robot policy is a graph of modules, such as perception and planning, and each
+module reports a confidence in its output. After a failure, the robot chooses
+which module to ask a person about, using the dependencies between modules
+and the person's workload. We build on their public simulator, in which
+module outputs are true or false, and on their module selector GraphQuery and
+querying algorithms such as Query-Until-Confident and its Workload-Aware
+variant. In their Appendix F.6 the person's reliability is fixed and known to
+the robot; in ours it is unknown, may change, and is learned only from paid
+audits.
+
+Seo and Kia~\cite{seo} estimate a target's location and the reliability
+of human reports; we also treat reliability as uncertain but learn it only
+from audits. LinUCB-QG~\cite{bandit} decides when a feeding robot asks for
+help, weighing a worst-case performance gap against workload; its
+uncertainty is about the robot's action, not the person, and it cannot check
+old answers. Learning to defer~\cite{hemmer} and active learning from
+crowds~\cite{yan} model people of different expertise to train a classifier;
+we make recovery decisions online and pay for every label. Beck et
+al.~\cite{beck} price checking a proposed label separately from labeling.
+Their check yields training labels; our audit checks an old answer that
+can no longer change its task, so it pays off only through later decisions.
+By value-of-information theory~\cite{howard}, information is worth buying
+only if its expected benefit exceeds its price; Huan and
+Marzouk~\cite{huan} estimate it by approximate dynamic programming. Our
+cheaper look-ahead lets audits compete with queries and executions for steps.
+
+\section{Reproduction and Preliminary Findings}\label{sec:reproduction}
+\textbf{Reproduction.} With the authors' code~\cite{modular} (commit
+\texttt{f787f44}, branch \texttt{feature/noisy-experts}) we reran Fig.~11 of
+their Appendix F.6: 10-module all-AND graphs (every module an AND gate),
+100 trials, expert confidence 1.0/.8/.6/.4. One panel compares
+module selectors under Query-Until-Confident-Workload-Aware, the other
+querying algorithms under GraphQuery. All 160 plotted values (query cost,
+failed attempts, task cost, timesteps) matched the published figure at
+plotted precision, the criterion we fixed in advance; we skipped run time
+(hardware-dependent) and the MIP selector (external solver). The values and
+the reproduced figure are in \texttt{docs/reproduction\_f6/}.
+
+\textbf{When a fixed reliability value fails.} In F.6 one number sets both
+how often the expert is right and how much the robot trusts it, so a wrong
+assumed value is never tested, and all trials share one sequence of answer
+errors. We separated the two and drew new errors per task. A new answer
+replaced the old one, so asking again never raised confidence: assuming the
+true reliability, Query-Until-Confident never executed in 43 of 48 conditions
+with accuracy below 1 (success .22, against .69 with the best fixed value).
+We therefore combine repeated answers (Section~\ref{sec:method}) and allow 40
+steps. For accuracy .7--1.0, the true value then stayed within 1.0/task of the
+best fixed value in all 16 conditions, while a value .2 too high or too low
+cost 6.06 or 4.02 more per task on average. Below .7 the true value lost: the
+stopping rule ignores prices, so a correct belief asks too much.
+Workload-Aware mattered in only 3 of 24 conditions, so it is a control. In
+60-task streams, switching to the new true value saved .45/task after a rise
+but cost .48/task more after a drop, compared with keeping the old one.
+
+\textbf{Research question and hypotheses.} When should a modular robot
+execute, ask a person, or audit an old answer, if the person's reliability is
+unknown and may change, and every action has a price? H1: learning
+reliability from audits costs less than a wrong fixed value. H2: weighting
+recent audits more helps after reliability changes. H3: in some price
+settings, choosing when to audit by the audit's effect on later decisions
+costs less than auditing on a fixed schedule.
+
+\section{Problem and Simulator}\label{sec:method}
+\textbf{What the robot sees.} The module graph $G$, each module's output and
+confidence $c_i$, the prices, the steps left, the person's saved answers and
+its audit results. A saved answer (record) stores the module, the answer, the
+module's inputs and the task. Only the evaluator sees the true reliability
+$\rho_k$ (constant within task $k$), when it changes, the correct outputs and
+whether each answer was right. Tests check that a policy's decisions do not
+change with the hidden schedule when its public history is the same.
+
+\textbf{Actions.} Each action uses one decision step. \textbf{Execute}
+succeeds if the robot's action equals that of the graph with every module
+correct; policies see only success or failure and treat the action and module
+internals as black boxes. \textbf{Query}$_i$ asks the person about module $i$
+at its current inputs; the answer is right with probability $\rho_k$, and
+later modules recompute. A module uses the majority of the answers given for
+its exact current inputs, with confidence $[1+((1-c)/c)^m]^{-1}$ ($c$:
+assumed reliability, $m$: the majority's lead in votes); otherwise it uses its
+own output and its fixed confidence $c_i$. In a chain $A\to B$, correcting $A$
+can change $B$'s inputs, so an earlier answer about $B$ stops applying; it
+applies again if those inputs return, and can still be audited.
+\textbf{Audit} pays $v$ for a perfect check of one past answer at its saved
+inputs, drawn at random from the unaudited answers of the previous five
+tasks; the policy chooses only when to audit. Current-task answers do not
+qualify, Audit is unavailable when none qualifies, each answer is audited at
+most once, at most three audits are made per task, and a result never changes
+a finished task.
+
+\textbf{Belief.} Only audit results update the belief
+$\operatorname{Beta}(\alpha_0+\sum y,\beta_0+\sum(1-y))$, where $y=1$ if an
+audited answer was right; the windowed belief counts only audits of answers
+given in the last $W$ tasks. No method uses three other signals: unaudited
+answers (their agreement already sets the vote confidence), agreement with
+robot outputs (it would reveal module internals), and task outcomes (errors
+can cancel, and a failed execution reveals the correct action). The belief
+is an approximate posterior: the audit pool depends on correctness (wrong
+answers prompt more questions) and audit timing can use observations the
+belief ignores. The evaluator therefore reports the label gap, the accuracy
+of audited answers minus that of all answers, for every method and setting.
+
+\textbf{Objective.} A stream is a sequence of tasks $k$, each with at most 40
+steps $d$. $F_k$ counts failed executions, $T_k=1$ if task $k$ is unsolved
+after 40 steps, and $a_{kd}$ is the action at step $d$. The robot minimizes
+\[
+J=\mathbb E\sum_k\!\left[F_k+\lambda T_k+
+ \sum_d\big(q_i\ind\{a_{kd}=\Query_i\}+v\ind\{a_{kd}=\Audit\}\big)\right],
+ \qquad \lambda=10.
+\]
+A failed execution at the last step pays both. We also report $\lambda=5$ and
+$20$.
+
+\section{Methods}
+\textbf{Baselines.} B0--B2 choose modules with GraphQuery and stop asking with
+Query-Until-Confident, using combined answers. B0 assumes a fixed reliability
+$c\in\{1,.9,.8,.7,.6\}$ and never audits, so it pays no audit cost; tuned B0
+is the cheapest value on development streams pooled over scenarios, and best
+B0 the cheapest per scenario (a privileged reference, like the oracle that
+assumes the true reliability). B1 and B2 audit at each task's start and plug
+in their belief's mean, clipped to $[.5,1]$, as the reliability; B1's belief
+uses all audits, B2's those of the last $W$ tasks. Their prior mean is tuned
+B0's value (at most .99), so B1 differs from tuned B0 only by learning; prior
+strength $\{2,10\}$, audits per task $\{1,2,3\}$ and $W\in\{5,10,20\}$ are
+tuned per price setting. H2 adds a fast-adapting B2 (strength 2, $W=10$).
+
+\subsection{Belief-aware rollout (B3)}\label{sec:b3}
+At each decision B3 scores Execute, Audit (if an answer qualifies) and up to
+three queries, each by the average cost of $N$ simulated futures:
+\[
+\hat Q(s,b,a)=\frac1N\sum_{n=1}^{N}\Big[c(s,a,o_n)+\hat V^{\mathrm{ref}}_{H}
+\big(s'_n,\tau(b,a,o_n)\big)\Big],\qquad a^*=\arg\min_a\hat Q(s,b,a),
+\]
+where $s$ is the task state, $b$ the belief, $o_n$ the outcome,
+$c(s,a,o_n)$ $a$'s own cost (its price, plus 1 if an execution fails), $\tau$
+the belief update (audit results only), and $\hat V^{\mathrm{ref}}_H$ the
+reference policy's cost over horizon $H$. All candidate actions of a sample
+share its draws (common random numbers). We use $N=16$, a horizon $H$ of the
+current task and at most eight simulated decisions per task. The belief has
+B2's tuned prior mean and window; the end-to-end arms (C7) use prior strength
+2, and the controlled variants B2's tuned belief unchanged. All were chosen on
+development streams (Section~\ref{sec:development}).
+
+\textbf{What the planner simulates.} Each future draws $\rho$ from the belief
+and one hidden correct value per module and input tuple, shared by all
+answers there. A real audit there fixes it; otherwise it is drawn given the
+person's answers and $\rho$, or, without answers, matches the robot's output
+with probability $c_i$. A simulated answer is correct with probability
+$\rho$, and the graph is recomputed as in the simulator. Execute succeeds if
+every active output is correct (a conservative estimate, since errors can
+cancel). The current task's executions that already failed are evidence: the
+hidden values are drawn given that every output vector at which an execution
+failed has at least one wrong output, so executing again with unchanged
+outputs fails in every simulated future. For the latest failure the draw is
+exact and sequential: while all earlier outputs were right, output $i$ is
+right with probability $p_i(1-T_{i+1})/(1-T_i)$, with $p_i$ its prior
+probability of being right and $T_i=\prod_{j\ge i}p_j$; earlier failures are
+enforced by rejection. A simulated audit draws an answer at random, like the
+real one, and checks it against the hidden value; for past tasks the windowed
+model draws $\rho$ from the window that ended there. Future graphs use
+planner-only generator seeds. No simulation reads hidden results, reliability
+or change times.
+
+\textbf{Reference policy.} After the first action, futures follow one rule.
+With $\hat P$ the product of active confidences, $\hat\rho$ the belief
+estimate, $n$ steps left and $L=1+\lambda/n$, it compares
+$C_{\Execute}=L(1-\hat P)$ with
+\[
+C_i=q_i+L\bigl(1-\hat P\,r_i/c_i\bigr),\qquad
+r_i=\begin{cases}\hat\rho & \text{if module } i \text{ has no answer at its inputs,}\\
+\max(c_i,\hat\rho) & \text{otherwise,}\end{cases}
+\]
+takes the cheapest action (equal costs go to the less confident module), and
+buys the fixed-schedule audit at the next task's start, so that a query now
+can be audited later. A first answer replaces the robot's output, so asking
+about a module the robot is sure of lowers $\hat P$. If executing at the
+current outputs already failed, $C_{\Execute}=L$ and the confidences are those
+given the failure, $c_i'=(c_i-\hat P)/(1-\hat P)$: modules the robot is sure
+of stay sure and doubtful ones become more doubtful. Where a simulation stops
+early, $\min(C_{\Execute},\min_i C_i)$ replaces the rest of the task; at the
+real 40-step limit the full timeout cost is charged.
+
+\textbf{Why B3 needed a repair.} In the development run B3 cost 10.8 per task
+against 5.4 for tuned B0, with timeouts in 27\% of tasks and five failed
+executions per task, and lost the planning comparison (C8) in all 24 cells
+by 5.6/task on average. The decision sequences showed why: after a failed
+execution B3 executed again with unchanged outputs, because each simulated
+future was drawn afresh and succeeded with the prior probability $\hat P$; and
+with all one-step query gains tied, it asked about modules the robot was sure
+of, in index order. The two rules above remove both
+(Section~\ref{sec:development}).
+
+\textbf{Variants and fallback.} The C7 arms share planner and belief and
+differ only in which steps offer Audit: chosen by the planner (adaptive) or
+B2's fixed schedule. Controlled variants use the stationary belief or the
+belief's mean instead of a sampled $\rho$. If B3 had missed the gate
+(fixed-schedule B3 within .5/task of B2 in C8), a fallback in which the
+planner decides only when to audit and the plug-in rule makes every query and
+execution was ready in code.
+
+\section{Experimental Design and Statistics}\label{sec:design}
+\textbf{Benchmark.} 10-module all-AND graphs from the authors' generator (edge
+probability .3; three failing modules with confidence .1, the rest 1),
+60-task streams, 40 steps and up to three audits per task. Scenarios:
+constant reliability .90 or .70; a drop .90$\to$.70 or .90$\to$.60, or a rise
+.70$\to$.90, before task 30; a drift .90$\to$.60 over tasks 20--40. Prices:
+query $q\in\{.16,.32\}$, audit $v\in\{.08,.32\}$. The final test runs every
+method on one stream per master seed, scenario and price setting: 480 paired
+streams ($20\times6\times4$).
+
+\textbf{Pairing.} Every random draw is keyed by (406, split, master seed,
+scenario, stream, task, purpose). The task graphs, the person's answer
+errors and the audit-selection generator are the same for every method, so
+all methods of a master seed meet the same tasks (common random numbers).
+Differences between methods therefore come from their decisions; once
+decisions differ, the answers a method collects, and hence what it can audit,
+differ too.
+
+\textbf{End-to-end and controlled runs.} An end-to-end run lets each method
+buy its own audits; its cost includes the audits and their effect on later
+decisions, which is what a deployed robot would pay. Different methods then
+learn from different labels, so a difference mixes the information collected
+with how it is used. A controlled run separates the two. A collector, which
+queries like tuned B0 and audits on B1's schedule, runs each stream first;
+every method then runs the same stream with its belief reading the
+collector's audit results at the tasks the collector made them. Methods
+neither audit nor pay for audits there, and the collector's audit cost is
+reported once. The collector's querying does not depend on labels, so the
+audit history is the same for every method. C4, C6, C8 and C9 compare
+decision rules or beliefs and are controlled; C1--C3, C5 and C7 are
+end-to-end. C7 must be end-to-end: when to audit determines which labels
+exist.
+
+\textbf{Contrasts} (cost per task; negative favors the first).
+C1--C3 (H1): B1 minus tuned B0, minus each fixed B0, and minus the best B0
+and the oracle. C4/C5 (H2): B2 minus B1, controlled and end-to-end. C6 (H2):
+windowed minus stationary B3, controlled. C7 (H3, main test): B3 choosing
+audit times minus fixed-schedule B3. C8 (H3, secondary): B3 minus B2,
+controlled. C9 (ablation): B3 sampling $\rho$ minus B3 using the mean. C10:
+C1 and C4 under Workload-Aware. H2's contrasts in change scenarios use only
+the tasks after the change (tasks 30--59; 40--59 for the drift).
+
+\textbf{Paired cluster bootstrap.} Tasks of one stream share the belief and
+are not independent; master seeds are. For each method, scenario, price
+setting and master seed we average the task costs (or successes) first. The
+contrast is the mean over seeds of the paired difference of these seed
+means. A bootstrap draw resamples the 20 master seeds with replacement and
+keeps both methods of a drawn seed together; 10,000 draws give the 95\%
+percentile interval. Intervals are not adjusted for multiple comparisons, so
+each hypothesis is decided in one price setting fixed before the test, and
+the other cells are reported as description. Differences below .5/task are
+called small. We report success next to cost, and decompose cost into
+queries, audits, failed executions and timeouts.
+
+\textbf{Development and test data.} B0--B2 are tuned on seeds 0--9 of the
+development split. An earlier run of the full grid (test split, seeds 0--19)
+became development data before the proposal was submitted; it guided B3's
+repair, the horizon and prior tests and the choice of price settings. The
+final test uses test-split seeds 20--39, once, at a frozen commit that the
+manifest records; no setting changes after its results are seen.
+
+\textbf{Prespecified criteria.} Each hypothesis is decided in one price
+setting, chosen on development streams before the freeze (D43); the other
+cells are description. \pending{Pending the team's approval of D43,
+including how C1 counts the audit's step (Section~\ref{sec:development}).}
+\begin{itemize}
+\item \textbf{H1} ($q=.32$, $v=.08$) is supported if, in at least one
+scenario, B1 is significantly cheaper than a B0 whose value differs from tuned
+B0's, is not 1, and is at most .20 from the true reliability throughout (C2),
+and if in no scenario B1 is significantly costlier than tuned B0 beyond its
+audit spend (C1).
+\item \textbf{H2} ($q=.16$, the rise .70$\to$.90) is supported if windowed
+minus stationary B3 (C6) has an interval below zero after the rise and, under
+both constant reliabilities, is not significantly above $+.5$/task. It is
+contradicted if C6 is significantly above zero after any change.
+\item \textbf{H3} ($q=.32$, $v=.32$) is supported if B3 choosing when to
+audit is significantly cheaper than B3 on the fixed schedule (C7), pooled
+over the six scenarios, and its pooled success is not significantly lower.
+\end{itemize}
+
+\section{Development Results}\label{sec:development}
+All numbers in this section come from development streams (test split,
+master seeds 0--9, the full grid of 24 cells) and guided the settings; they
+are not tests of the hypotheses. Decisions D39 onward in
+\texttt{docs/DECISIONS.md} give the details.
+
+\textbf{Gate.} With the repair, at the earlier settings (a two-task horizon
+and B2's belief, prior strength 10), controlled B3 minus controlled B2 (C8) was
+$-2.18$/task on average, significantly below zero in 20 of 24 cells and at
+most $+0.13$ (constant reliability .9, $q=.16$), so B3 passed the gate and the
+fallback was not used. Controlled runs do not depend on $v$, so the 24 cells
+are 12 distinct pairs.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+End-to-end, mean of 24 cells & Cost/task & Success & Timeouts & Failed exec. & Audits\\
+\midrule
+B0 (tuned) & 5.40 & .91 & .09 & 2.56 & 0\\
+B2 & 5.66 & .91 & .09 & 2.55 & .98\\
+B3 before the repair (earlier run) & 10.79 & .73 & .27 & 5.03 & --\\
+B3, adaptive audits & 3.62 & .96 & .04 & .70 & 1.73\\
+B3, fixed schedule & 3.50 & .96 & .04 & .70 & .98\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Audit timing.} In this run, B3 choosing when to audit
+(C7) cost $+0.12$/task more than the fixed schedule on average,
+significantly more in 5 cells and less in none. At $v=.08$ it bought 2.5
+audits per task instead of .98, and each audit also uses a decision step;
+at $v=.32$ it bought about as many as the schedule.
+
+\textbf{Horizon and prior.} On seeds 0--4 at $q=.16$ we tried horizons of 1, 2
+and 4 tasks and prior strengths 2 and 10, and chose, by a rule fixed
+beforehand, the setting with the lowest cost of adaptive B3. A one-task
+horizon with strength 2 cost 3.02 and 2.85/task at $v=.08$ and $.32$, against at
+least 3.05 for every other setting, at half the CPU of two tasks; there C7
+was $-0.04$ and $-0.44$ [$-0.53$, $-0.36$]. The fixed arm was costlier at this
+setting, so the mean over both arms was about equal for all settings
+(3.03--3.10); a rule weighing both arms equally would have kept strength 10.
+
+\textbf{Validation on the full grid.} At these settings B3 still passed the
+gate: C8 was $-1.85$ and $-2.37$/task at $q=.16$ and $.32$, below zero in 10
+of 12 cells and at most $+0.16$ [$+0.09$, $+0.23$]. Pooled over scenarios, C7
+was $-0.37$ [$-0.47$, $-0.27$] and $-0.38$ [$-0.50$, $-0.28$] at $v=.32$, where
+adaptive B3 bought .6 audits per task instead of .98 and saved more than their
+price, and $+0.01$ and $+0.25$ [$+0.04$, $+0.43$] at $v=.08$, where it bought
+2.5. On seeds 5--9, which the choice did not use, C7 at $v=.32$ was $-0.30$
+and $-0.33$. Prior strength 2 in the controlled variants made C6 worse after
+the drops, so they keep B2's belief. The final run needs about 40 CPU-hours.
+
+\textbf{Other development checks.} At the final settings, windowed minus
+stationary B3 (C6) after a change was below zero only after the rise at
+$q=.16$ ($-0.15$ [$-0.29$, $-0.01$]) and above zero after the drift at $q=.32$
+($+1.47$ [$+0.77$, $+2.12$]); under constant reliability its upper ends at
+$q=.16$ were $+0.27$ and $+0.25$. H2's development evidence is therefore weak.
+Sampling $\rho$ instead of using the mean (C9) differed in one cell of 12. The
+label gap stayed small: at reliability .6, .7 and .9, audited answers were
+0 to 3 points more accurate than all answers (for example B1
+$+.025/+.016/+.017$, adaptive B3 $+.016/+.010/+.006$), one to three standard
+errors, so adaptive audit timing did not widen it. With a timeout penalty of
+5 or 20 instead of 10 (seeds 0--19), B0--B2 made the same decisions, since
+they ignore prices; tuning changed one choice, no contrast changed sign, and
+contrasts driven by timeouts scaled with the penalty (C2 against B0(1):
+$-6.3$, $-7.8$, $-10.7$). H1's criterion, with C1 net of the audit price,
+held at all three penalties.
+
+\textbf{Workload-Aware control (C10).} Under Workload-Aware (seeds 0--9,
+$q=.16$ and $.32$ at $v=.08$) no decision depended on the reliability. A
+failing module's query gain $\hat\rho-.1$ exceeds its price for any
+$\hat\rho\ge.5$, and asking again gains nothing. So every method, the oracle
+included, asked each failing module once and never corrected a wrong answer;
+43\% of tasks timed out. C4 and C5 were exactly 0. C1 was $-1.05$/task, but
+only because B1's audits took steps that, in the tasks that timed out, would
+otherwise have been failed executions.
+
+\textbf{Audit steps and H1.} The same effect is smaller under
+Query-Until-Confident, about .09/task at $q=.32$. Charging each audit step of
+a timed-out task as a failed execution puts C1 beyond audit spend above zero
+in three scenarios at $q=.32$, $v=.08$ (drift $+0.10$, drop to .6 $+0.11$,
+drop to .7 $+0.05$). H1's C1 test therefore depends on how the audit's step is
+counted, which the team must fix before the freeze (D43). Pooled C7 is robust
+to the same adjustment ($-0.33$ [$-0.46$, $-0.21$] at $q=v=.32$).
+
+\section{Results}\label{sec:results}
+\pending{After the final run: one subsection per hypothesis, written by its
+owner (H1 Furkan, H2 Alperen, H3 \.{I}brahim), with the shared figures: cost
+per task by scenario and price setting, and C1--C9 with their intervals in one
+plot.}
+
+\section{Failure Analysis}
+\pending{After the final run: for each method, where and why it loses, with
+example tasks.}
+
+\section{Limitations}
+We simulate one person and a perfect checker and assume independent errors
+and calibrated confidences, so results may not carry over to real users.
+Results cover all-AND graphs; OR and mixed graphs are optional because their
+success estimate is not validated. The Beta belief is an approximate
+posterior, and the planner's success estimate ignores error cancellation.
+Audits may not repay their price when reliability is constant or queries are
+cheap.
+
+\section{Reproducibility}
+The code pins the authors' commit \texttt{f787f44}; our code is on the
+\texttt{project} branch, and the final run's manifest records its commit,
+settings, seeds and tuning choices. Every decision is in
+\texttt{docs/DECISIONS.md}. The evaluation driver is
+\texttt{experiments/final\_evaluation.py}.
+
+\clearpage
+\begin{thebibliography}{9}
+\small
+\bibitem{modular}
+R. Banerjee, K. Palempalli, B. Yang, J. Fang, A. Abdullah, T. Silver,
+S. Dean, and T. Bhattacharjee,
+``A Human-in-the-Loop Confidence-Aware Failure Recovery Framework for Modular
+Robot Policies,'' in \emph{Proc. 21st ACM/IEEE International Conference on
+Human-Robot Interaction (HRI)}, 2026, pp. 346--355.
+\href{https://doi.org/10.1145/3757279.3788668}{doi:10.1145/3757279.3788668}.
+Paper and appendix: \url{https://arxiv.org/abs/2602.10289}.
+Code: \url{https://github.com/empriselab/modular-query}.
+
+\bibitem{seo}
+M.-W. Seo and S. S. Kia,
+``Bayesian online learning for human-assisted target localization,''
+\emph{Automatica}, vol. 177, article 112288, 2025.
+\href{https://doi.org/10.1016/j.automatica.2025.112288}{doi:10.1016/j.automatica.2025.112288}.
+
+\bibitem{bandit}
+R. Banerjee, R. K. Jenamani, S. Vasudev, A. Nanavati, K. Dimitropoulou,
+S. Dean, and T. Bhattacharjee,
+``To Ask or not to Ask: Human-in-the-loop Contextual Bandits with Applications
+in Robot-Assisted Feeding,'' in \emph{Proc. IEEE International Conference on
+Robotics and Automation (ICRA)}, 2025, pp. 1378--1384.
+\href{https://doi.org/10.1109/ICRA55743.2025.11127795}{doi:10.1109/ICRA55743.2025.11127795}.
+
+\bibitem{howard}
+R. A. Howard, ``Information Value Theory,''
+\emph{IEEE Transactions on Systems Science and Cybernetics},
+vol. 2, no. 1, pp. 22--26, 1966.
+\href{https://doi.org/10.1109/TSSC.1966.300074}{doi:10.1109/TSSC.1966.300074}.
+
+\bibitem{hemmer}
+P. Hemmer, L. Thede, M. Vössing, J. Jakubik, and N. Kühl,
+``Learning to Defer with Limited Expert Predictions,''
+\emph{Proceedings of the AAAI Conference on Artificial Intelligence},
+vol. 37, no. 5, pp. 6002--6011, 2023.
+\href{https://doi.org/10.1609/aaai.v37i5.25742}{doi:10.1609/aaai.v37i5.25742}.
+
+\bibitem{yan}
+Y. Yan, R. Rosales, G. Fung, and J. G. Dy,
+\emph{Active Learning from Crowds}, ICML, 2011.
+
+\bibitem{beck}
+N. Beck, K. Killamsetty, S. Kothawade, and R. Iyer,
+\emph{Beyond Active Learning: Leveraging the Full Potential of Human Interaction
+via Auto-Labeling, Human Correction, and Human Verification}, WACV, 2024.
+
+\bibitem{huan}
+X. Huan and Y. M. Marzouk,
+\emph{Sequential Bayesian Optimal Experimental Design via Approximate
+Dynamic Programming}, arXiv:1604.08320, 2016.
+\end{thebibliography}
+\end{document}
