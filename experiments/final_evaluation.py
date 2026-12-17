@@ -71,7 +71,8 @@ FULL_ARMS = ("adaptive", "fixed", "windowed", "stationary", "mean")
 FALLBACK_ARMS = ("audit-only",)
 ARMS = FULL_ARMS + FALLBACK_ARMS
 RULES = ("conservative", "balanced-2")
-# B3's prior strength (D40). Its prior mean and window are B2's tuned ones.
+# Prior strength of B3's end-to-end arms (D40); their prior mean and window
+# are B2's tuned ones. The controlled B3 variants use B2's belief.
 B3_PRIOR_STRENGTH = 2.0
 
 
@@ -246,6 +247,16 @@ def pilot_scenarios(smoke: bool) -> tuple[Scenario, ...]:
     return SCENARIOS
 
 
+def c7_belief(frozen: Frozen, config: RunConfig) -> BetaBelief:
+    """The belief of B3's end-to-end arms (C7): B2's tuned prior mean and
+    window with prior strength 2 (D40), unless a development run sets
+    another strength."""
+    strength = config.b3_strength or B3_PRIOR_STRENGTH
+    return replace(
+        BetaBelief.from_mean(frozen.prior_mean, strength), window=frozen.window
+    )
+
+
 def evaluate(
     args: tuple[tuple[float, float], Scenario, int, Frozen, RunConfig],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -292,11 +303,7 @@ def evaluate(
     ]
     for method in methods:
         run(method)
-    # B3 uses B2's tuned prior mean and window with prior strength 2 (D40),
-    # unless a development run sets another strength.
-    strength = config.b3_strength or B3_PRIOR_STRENGTH
-    b3_stationary = BetaBelief.from_mean(frozen.prior_mean, strength)
-    b3_windowed = replace(b3_stationary, window=frozen.window)
+    b3_windowed = c7_belief(frozen, config)
     plan_seed = 406_000_000 + split * 1_000_000 + scenario.index * 1000 + seed
     planner = RolloutPlanner(
         b3_windowed,
@@ -333,10 +340,12 @@ def evaluate(
     )
     for method in methods[-3:]:
         run(method, replay=replay)
+    # The controlled variants use B2's tuned belief exactly (D40), so that C8
+    # compares planning alone and C6 the window alone.
     variants = (
-        ("windowed", b3_windowed, planner.config),
-        ("stationary", b3_stationary, planner.config),
-        ("mean", b3_windowed, replace(planner.config, belief_mode="mean")),
+        ("windowed", windowed, planner.config),
+        ("stationary", stationary, planner.config),
+        ("mean", windowed, replace(planner.config, belief_mode="mean")),
     )
     for arm, belief, rollout in variants:
         if arm not in config.arms:
@@ -550,7 +559,9 @@ def parse(argv: Sequence[str] | None = None) -> Namespace:
         "--rollout-samples", type=int, help="Samples per decision (default 16)."
     )
     development.add_argument(
-        "--b3-prior-strength", type=float, help="B3's prior strength (default 2)."
+        "--b3-prior-strength",
+        type=float,
+        help="Prior strength of B3's end-to-end arms (default 2).",
     )
     development.add_argument(
         "--choices-from",

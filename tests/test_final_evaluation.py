@@ -199,3 +199,27 @@ def test_c1_reports_the_cost_beyond_audit_spend() -> None:
     by_metric = c1.set_index("metric")["mean_diff"]
     assert by_metric["cost"] == pytest.approx(1.08)
     assert by_metric["non_audit_cost"] == pytest.approx(1.0)
+
+
+def test_c7_arms_use_strength_two_and_controlled_arms_b2s_belief() -> None:
+    """D40: the C7 arms' belief has B2's prior mean and window with strength
+    2; controlled windowed B3 reads the same labels with B2's own belief, so
+    its reliability estimate follows controlled B2's task by task."""
+    scenario = final_evaluation.pilot_scenarios(True)[0]
+    frozen = final_evaluation.Frozen(0.9, 0.9, 10.0, 1, 5, {scenario.index: 0.9})
+    config = final_evaluation.RunConfig(
+        smoke=True, split=DEVELOPMENT, arms=("windowed",)
+    )
+    belief = final_evaluation.c7_belief(frozen, config)
+    assert (belief.alpha0, belief.beta0) == pytest.approx((1.8, 0.2))
+    assert belief.window == 5
+    stronger = final_evaluation.RunConfig(smoke=True, b3_strength=10.0)
+    assert final_evaluation.c7_belief(frozen, stronger).alpha0 == pytest.approx(9.0)
+
+    rows, _ = final_evaluation.evaluate(((0.16, 0.08), scenario, 0, frozen, config))
+    tasks = pd.DataFrame(rows)
+    controlled = tasks[tasks["run"] == "controlled"].sort_values("task")
+    b3 = controlled[controlled["method"] == "B3-windowed"]["assumed_start"]
+    b2 = controlled[controlled["method"] == "B2"]["assumed_start"]
+    assert b3.tolist() == pytest.approx(b2.tolist())
+    assert b2.nunique() > 1
