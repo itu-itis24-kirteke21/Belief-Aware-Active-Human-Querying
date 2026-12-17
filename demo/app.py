@@ -86,7 +86,7 @@ def sidebar() -> tuple[int, float, float, int, str, str]:
             preset.title,
             on_click=apply_preset,
             args=(preset,),
-            use_container_width=True,
+            width="stretch",
         )
     side.header("Stream")
     scenario = side.selectbox(
@@ -180,7 +180,7 @@ def stream_tab(traces: tuple[StreamTrace, StreamTrace]) -> None:
         )
     fig.update_layout(shapes=change_shapes(traces[0]))
     fig.update_xaxes(title="Task")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     st.markdown("##### Cost per task (a timeout adds 10)")
     fig = figure(300)
@@ -198,7 +198,7 @@ def stream_tab(traces: tuple[StreamTrace, StreamTrace]) -> None:
         bargap=0.15,
     )
     fig.update_xaxes(title="Task")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     gaps = sorted(
         tasks,
@@ -216,7 +216,7 @@ def stream_tab(traces: tuple[StreamTrace, StreamTrace]) -> None:
             )
         rows.append(row)
     st.markdown("**Largest differences.** Open one in the *Task* tab.")
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
 def recovery(trace: StreamTrace) -> str:
@@ -256,7 +256,7 @@ def reliability_tab(traces: tuple[StreamTrace, StreamTrace]) -> None:
     fig.update_layout(shapes=change_shapes(traces[0]))
     fig.update_yaxes(range=[0.45, 1.02])
     fig.update_xaxes(title="Task")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     columns = st.columns(2)
     for column, trace in zip(columns, traces):
         column.metric(
@@ -441,7 +441,7 @@ def task_tab(traces: tuple[StreamTrace, StreamTrace]) -> None:
         holders.append((column.empty(), task))
         column.plotly_chart(
             graph_figure(task.graph, task, COLORS[i]),
-            use_container_width=True,
+            width="stretch",
             key=f"graph-{i}",
         )
     longest = max(len(task.steps) for _, task in holders)
@@ -461,7 +461,7 @@ def task_tab(traces: tuple[StreamTrace, StreamTrace]) -> None:
         " method asked."
     )
     st.markdown("##### Belief about ρ after this task's audits")
-    st.plotly_chart(belief_figure(traces, k), use_container_width=True)
+    st.plotly_chart(belief_figure(traces, k), width="stretch")
 
 
 def main() -> None:
@@ -494,7 +494,7 @@ def main() -> None:
             f'<div style="height:6px;background:{color};border-radius:3px"></div>',
             unsafe_allow_html=True,
         )
-    columns[2].dataframe(summary_table(traces), use_container_width=True)
+    columns[2].dataframe(summary_table(traces), width="stretch")
     stream, reliability, task = st.tabs(["Stream", "Reliability", "Task"])
     with stream:
         stream_tab(traces)

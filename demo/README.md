@@ -18,7 +18,7 @@ on one stream of 60 recovery tasks, and shows what each did, step by step
 From the repository root, on Windows PowerShell:
 
 ```powershell
-pip install streamlit plotly          # or: pip install -e ".[demo]"
+pip install "streamlit>=1.51" plotly  # or: pip install -e ".[demo]"
 $env:PYTHONPATH = "src;."
 python -m demo                        # once before the talk, about 3 minutes
 streamlit run demo/app.py
