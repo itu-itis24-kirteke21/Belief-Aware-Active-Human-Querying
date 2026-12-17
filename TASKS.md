@@ -31,7 +31,7 @@ maddesi.
 
   Analiz (`3baba24`), D47 (`3e84497`) ve rapor (`ae72bf2`) bitti. Sunum
   slaytları Claude artifact'i olarak hazır (Furkan paylaşır). Canlı demo
-  `demo/`'da (D48).
+  `demo/`'da (D48, `ef14936`).
 - **Kalan.** Demo dahil sunum provası; herkes rapordaki ve sunumdaki kendi
   bölümünü okur. F4 (CI) isteğe bağlı.
 - **Açık kararlar.** Yok. Final koşu bir daha çalıştırılmaz.
@@ -354,7 +354,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 - Sunum. Herkes kendi bölümünü sunar ama bütün tasarımı anlatabilmelidir.
   - [x] Slaytlar: 20 ana ve 3 yedek slayt, Claude artifact'i (Furkan
     paylaşır). Konuşmacı notları kimin sunacağını yazar.
-  - [x] Canlı demo (D48): `demo/README.md`'deki komutlarla açılır, üç
+  - [x] Canlı demo (D48, `ef14936`): `demo/README.md`'deki komutlarla açılır, üç
     dakikalık akış da orada. Provadan önce `python -m demo` bir kez
     çalıştırılır.
   - [ ] En az bir prova, demo dahil.
