@@ -3,7 +3,7 @@
 Son güncelleme: 17 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
 takvimdir. Bir maddeyi bitirince `[x]` yapın ve yanına commit'ini yazın.
 Bir karar aldıysanız onu [docs/DECISIONS.md](docs/DECISIONS.md)'ye de yazın.
-Sıradaki karar numarası **D48**. Maddeler kişinin baş harfiyle anılır:
+Sıradaki karar numarası **D49**. Maddeler kişinin baş harfiyle anılır:
 F0, Furkan'ın 0. maddesi; A1, Alperen'in 1. maddesi; I4, İbrahim'in 4.
 maddesi.
 
@@ -30,9 +30,10 @@ maddesi.
   - H3 desteklendi: C7 −0.23 [−0.36, −0.10], başarıda düşüş yok.
 
   Analiz (`3baba24`), D47 (`3e84497`) ve rapor (`ae72bf2`) bitti. Sunum
-  slaytları Claude artifact'i olarak hazır (Furkan paylaşır).
-- **Kalan.** Sunum provası; herkes rapordaki ve sunumdaki kendi bölümünü
-  okur. F4 (CI) isteğe bağlı.
+  slaytları Claude artifact'i olarak hazır (Furkan paylaşır). Canlı demo
+  `demo/`'da (D48).
+- **Kalan.** Demo dahil sunum provası; herkes rapordaki ve sunumdaki kendi
+  bölümünü okur. F4 (CI) isteğe bağlı.
 - **Açık kararlar.** Yok. Final koşu bir daha çalıştırılmaz.
 
 > **Risk notu kapandı (17 Aralık).** Düzeltilmiş B3 gate'i rahat geçti: C8
@@ -353,7 +354,10 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 - Sunum. Herkes kendi bölümünü sunar ama bütün tasarımı anlatabilmelidir.
   - [x] Slaytlar: 20 ana ve 3 yedek slayt, Claude artifact'i (Furkan
     paylaşır). Konuşmacı notları kimin sunacağını yazar.
-  - [ ] En az bir prova.
+  - [x] Canlı demo (D48): `demo/README.md`'deki komutlarla açılır, üç
+    dakikalık akış da orada. Provadan önce `python -m demo` bir kez
+    çalıştırılır.
+  - [ ] En az bir prova, demo dahil.
 
 ## Bilinmeyenler
 

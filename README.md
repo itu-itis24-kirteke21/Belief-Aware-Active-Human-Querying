@@ -55,6 +55,11 @@ python experiments/plot_appendix_module_heterogeneity.py --output_dir [output_di
 ```
 
 
+## Live demo (YZV406E course project)
+
+A Streamlit page runs two methods of the course project's evaluation side by
+side on one stream of tasks; see [demo/README.md](demo/README.md).
+
 ## 📚 Citation
 ```bibtex
 @inproceedings{banerjee2026modularhil,

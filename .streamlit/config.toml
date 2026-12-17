@@ -1,0 +1,13 @@
+# Look of the live demo (streamlit run demo/app.py), in the slides' colors.
+[theme]
+base = "light"
+primaryColor = "#257de0"
+backgroundColor = "#F7F5F0"
+secondaryBackgroundColor = "#ECE8DF"
+textColor = "#14213D"
+
+[client]
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false

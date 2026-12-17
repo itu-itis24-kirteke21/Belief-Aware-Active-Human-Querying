@@ -1476,3 +1476,54 @@ settles the driver change that D31 left open.
   part.
 - **Evidence:** `docs/final_evaluation/final/` and its `analysis/`
   folder.
+
+## D48. A live demo of the methods, outside the evaluation (2026-12-17)
+
+- **Decision:** `demo/` adds a Streamlit page for the talk
+  (`streamlit run demo/app.py`, `demo/README.md`). It runs two methods of
+  the final evaluation side by side on one stream and shows:
+  - each task's steps, with the hidden truth behind them (whether each
+    answer was right);
+  - the reliability each method assumed and its Beta belief;
+  - the costs.
+- **How:**
+  - `demo/trace.py` repeats `experiments.protocol.run_stream` with the same
+    seeds and calls and keeps each task's steps. The steps come from
+    `TaskOutcome.decisions`, and whether each answer was right from the
+    stream's evaluator records. `build` makes each method as `evaluate`
+    does, from the final run's `manifest.json`.
+  - No experiment code changed. The hook in `run_task` that we had planned
+    in chat was not needed.
+  - `tests/test_demo_trace.py` checks, for all 13 end-to-end methods, B3
+    included, that the traced costs, counts and assumed reliability equal
+    `evaluate`'s rows.
+- **Seeds:** the development split, seeds 0-9. The test seeds 20-39 are not
+  offered; they were used once, by the final run (D44).
+- **Presets:** chosen after running seeds 0-9 of each preset's setting, to
+  show each mechanism clearly. Each preset quotes the final test's number
+  beside the stream's.
+  - *Execution loop*, drop 0.9-0.6, q = v = 0.32, seed 1: B0-tuned 5.55 vs
+    B3-adaptive 3.84 per task. Over the ten seeds the difference ranged
+    from −0.56 to +5.85, median +2.0; task 41 shows B0's loop.
+  - *Tracking a drop*, drop 0.9-0.7, q = 0.16, v = 0.08, seed 4: B2 is
+    back within 0.1 of the truth after 3 tasks, B1 never. B2's recovery
+    over the ten seeds ranged from 0 to 18 tasks, and once it never
+    recovered; B1 never recovered in seven seeds.
+  - *Cheap and dear audits*, drop 0.9-0.6, q = 0.32, seed 1: adaptive minus
+    fixed B3 is +0.48 at v = 0.08 and −1.34 at v = 0.32. The second value
+    is larger than usual: over the ten seeds it ranged from −1.74 to
+    +0.68. The page quotes the final test's +0.45 and −0.23.
+- **Why:** The talk should show the mechanisms behind the numbers:
+  - the execution loop;
+  - a belief tracking a drop;
+  - the price of audits.
+
+  One stream is an example, not evidence; the page says so.
+- **Also:**
+  - `pyproject.toml` gains a `demo` extra (streamlit, plotly) and a mypy
+    override for plotly, which has no type stubs.
+  - `.streamlit/config.toml` sets the slides' colors.
+  - `demo/screenshots/` holds a fallback for the talk.
+- **Status:** decided. Recorded by Furkan, 2026-12-17, under the authority
+  the team gave for the remaining work; the team rehearses with it.
+- **Evidence:** `demo/`, `tests/test_demo_trace.py`.
