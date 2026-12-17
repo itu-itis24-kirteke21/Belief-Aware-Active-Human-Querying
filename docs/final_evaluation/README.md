@@ -87,18 +87,28 @@ folder per run (`manifest.json`, `comparisons.csv`, `summary.csv`,
 | Folder | Run | Decision |
 |---|---|---|
 | `main-b3repair` | repaired B3, full grid, seeds 0–9 | D39 (gate) |
-| `sweep-h{1,2,4}-s{2,10}` | horizon × B3 prior strength, C7 arms, q = 0.16, seeds 0–4 | D40 |
+| `sweep-h1-s2`, `sweep-h1-s10`, `sweep-h2-s2`, `sweep-h4-s2` | horizon × B3 prior strength, C7 arms, q = 0.16, seeds 0–4 (horizon 2 with strength 10 is in `main-b3repair`) | D40 |
+| `main-d40` | D40 settings with strength 2 in every B3 arm, full grid, seeds 0–9 | D41 |
+| `controlled-d40` | controlled B3 variants with B2's belief (`b9ed8b9`), full grid, seeds 0–9 | D41 |
+| `timeout-5`, `timeout-20` | λ_T = 5 and 20, B0–B2 tuned again, full grid, seeds 0–19 | D42 |
+| `c10-balanced` | Workload-Aware rule, B0–B2, q = 0.16 and 0.32 at v = 0.08, seeds 0–9 | D42 |
 
-**Compute.** The run in `results/` is the same grid, so its process CPU time
-(`cpu_s`, summed over tasks) measures what the final test needs:
+**Compute (D41).** The final test runs 28,800 tasks per method (480 streams
+× 60 tasks). Process CPU time per task (`cpu_s`) of the D40 settings,
+measured on the development grid (`development/main-d40` for the C7 arms,
+`development/controlled-d40` for the controlled variants):
 
-| Arms | CPU-hours | s per task |
+| Arms | s per task | CPU-hours |
 |---|---|---|
-| B3 adaptive / fixed (C7, end-to-end) | 11.8 / 8.7 | 1.47 / 1.09 |
-| B3 windowed, stationary, mean (controlled) | 6.4, 6.2, 6.5 | about 0.8 |
-| All non-planner methods | 2.7 | – |
-| **Total** | **42.2** | |
+| B3 adaptive / fixed (C7, end-to-end) | 1.11 / 0.85 | 8.8 / 6.8 |
+| B3 windowed, stationary, mean (controlled) | 0.65 each | 5.2 each |
+| All non-planner methods | 0.76 summed | 6.1 |
+| Tuning of B0–B2 | – | about 3 |
+| **Total** | | **about 40** |
 
-That is about 5–6 hours on 8 workers. An earlier projection of 7–8
-CPU-hours for C7 used 10-module pilot rates (0.49–0.54 s per task, two
-scenarios); on the full grid C7 took 20.5 CPU-hours.
+These times were measured with 15 processes on 8 cores (16 threads), so an
+8-worker run should need less. Expect 4–5 hours on 8 workers, or about 3
+on 14. The earlier estimate of 42.2 CPU-hours came from the run in
+`results/`, with the old B3 and a two-task horizon. The repaired B3 at that
+horizon would need about 65 (D39); the one-task horizon halves the
+planner's work (D40).
