@@ -3,7 +3,7 @@
 Son güncelleme: 17 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
 takvimdir. Bir maddeyi bitirince `[x]` yapın ve yanına commit'ini yazın.
 Bir karar aldıysanız onu [docs/DECISIONS.md](docs/DECISIONS.md)'ye de yazın.
-Sıradaki karar numarası **D47**. Maddeler kişinin baş harfiyle anılır:
+Sıradaki karar numarası **D48**. Maddeler kişinin baş harfiyle anılır:
 F0, Furkan'ın 0. maddesi; A1, Alperen'in 1. maddesi; I4, İbrahim'in 4.
 maddesi.
 
@@ -22,16 +22,27 @@ maddesi.
 - **Dondurma (17 Aralık).** Ekip D35 ve D39-D44'ü onayladı. H1 ve H2'nin
   testleri D45 ve D46 ile son hâlini aldı. Final test `d15e8e4`'ün
   koduyla donduruldu (D44) ve push edildi.
-- **Kalan.** Sırasıyla:
-  - final test (A5), yalnızca bir kez;
-  - analiz, rapor ve sunum. Rapor taslağı `report/Report.tex`'te.
-- **Açık kararlar.** Yok. Final koşu D44'teki komutla, dondurulmuş kodla
-  yapılır; sonuçlar görüldükten sonra hiçbir ayar değişmez.
+- **Final test bitti (17 Aralık).** Koşu bir kez yapıldı: 480/480 akış,
+  4 sa 34 dk, plandan sapma yok (D44 koşu notu). Sonuçlar D47'de:
+  - H1 desteklendi: B1 altı senaryonun hepsinde uygun bir yanlış B0'dan
+    ucuz; C1'in üst uçları en fazla +0.38.
+  - H2 çürütüldü: 0.7'ye düşüşten sonra C6 +0.31 [+0.04, +0.57].
+  - H3 desteklendi: C7 −0.23 [−0.36, −0.10], başarıda düşüş yok.
+
+  Analiz (`3baba24`), D47 (`3e84497`) ve rapor (`ae72bf2`) bitti. Sunum
+  slaytları Claude artifact'i olarak hazır (Furkan paylaşır).
+- **Kalan.** Sunum provası; herkes rapordaki ve sunumdaki kendi bölümünü
+  okur. F4 (CI) isteğe bağlı.
+- **Açık kararlar.** Yok. Final koşu bir daha çalıştırılmaz.
 
 > **Risk notu kapandı (17 Aralık).** Düzeltilmiş B3 gate'i rahat geçti: C8
 > ortalama −2.18/görev, en kötü hücrede +0.13 (D39). D40 ayarlarıyla da
 > ortalama −2.11, en kötü +0.16 (D41). Yedek mod kodda duruyor ama
 > kullanılmıyor.
+>
+> **Gerçekleşti: H2 çürütüldü (D47).** Aşağıdaki risk final testte
+> gerçekleşti: yükselişten sonra C6 sıfırın altında ama 0.7'ye düşüşten
+> sonra üstünde.
 >
 > **Risk: H2 zayıf.** Seçilen ayarda (q = 0.16, yükseliş) C6'nın
 > development aralığı sıfırın hemen altında bitiyor (−0.15 [−0.29, −0.01]).
@@ -157,14 +168,18 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ### Final testten sonra: H3 analizi
 
-- [ ] **8.** Ana test C7'dir: B3'ün audit zamanını kendisinin seçmesi ile
+- [x] **8.** (`3baba24`, D47) Ana test C7'dir: B3'ün audit zamanını kendisinin seçmesi ile
   sabit takvim arasındaki fark. Dondururken belirlenen fiyat ayarında
   (q = 0.32, v = 0.32, altı senaryo birleşik; D43) bootstrap aralığı
   sıfırın altındaysa ve başarıda düşüş saptanmadıysa H3 desteklenir.
 
   C8 (sorgu planlama) ve C9 (ρ örnekleme ile ortalama) ikincil
   karşılaştırmalardır. Gate geçilemediyse C8 raporlanmaz.
-- [ ] **9.** Raporun H3 bölümünü ve B3'ün hata analizini yaz: B3 hangi
+
+  **Sonuç:** H3 desteklendi. C7 −0.23 [−0.36, −0.10], başarı farkı
+  −0.001 [−0.006, +0.004]. Audit ucuzken (v = 0.08) C7 pozitif (+0.24,
+  +0.45). C8 −1.93 ve −2.32, C9 sıfırı kapsıyor.
+- [x] **9.** (`ae72bf2`; `failures.md`, `3baba24`) Raporun H3 bölümünü ve B3'ün hata analizini yaz: B3 hangi
   hücrelerde, neden kaybediyor; birkaç örnek görev.
 
 ---
@@ -215,7 +230,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ### 19-24 Aralık: final test
 
-- [ ] **5.** Dondurulmuş commit'te final koşuyu başlat:
+- [x] **5.** (`3e84497`, D44 koşu notu) Dondurulmuş commit'te final koşuyu başlat:
   `PYTHONPATH=src python -m experiments.final_evaluation --final --workers 8 --output experiments/results/final-step05`.
   - Süre yaklaşık 40 CPU-saat, yani 8 işçiyle 4-5 saat (D41). Makinenin bu
     süre boyunca açık kalacağından emin ol.
@@ -224,10 +239,10 @@ bu farkın 0.5'in altına inmesi gerekiyor.
   - Sürücü yarıda kalan koşuyu devam ettiremez. Koşu yarıda kalırsa
     `tasks.csv`'ye bakmadan aynı commit'le yeni bir klasörde baştan başlat
     ve durumu DECISIONS'a yaz.
-- [ ] **6.** Çıktıları commit et: `manifest.json`, `comparisons.csv`,
+- [x] **6.** (`3baba24`; `tasks.csv` sıkıştırılmış olarak `tasks.csv.gz`) Çıktıları commit et: `manifest.json`, `comparisons.csv`,
   `summary.csv` ve, boyutu uygunsa, `tasks.csv`. Yer olarak
   `docs/final_evaluation/final/` öneriyorum. Koşuyu bir daha çalıştırma.
-- [ ] **7.** **H2 analizi.** Ana test C6'dır: windowed B3 ile stationary
+- [x] **7.** (`3baba24`, D47) **H2 analizi.** Ana test C6'dır: windowed B3 ile stationary
   B3, kontrollü koşuda, q = 0.16'da (D43, D46). H2 iki koşulla
   desteklenir:
   - yükselişten sonraki (görev 30-59) aralık sıfırın altında;
@@ -240,7 +255,12 @@ bu farkın 0.5'in altına inmesi gerekiyor.
   C4/C5 plug-in kontrolleridir, C10 ise ek kontroldür. Yol haritası
   toparlanma süresini de istiyor. Bu isteğe bağlı bir ek analiz olur ve
   `tasks.csv`'den hesaplanabilir.
-- [ ] **8.** (taslak `report/Report.tex`, `227430e`, "Experimental Design and Statistics"; Alperen gözden geçirir) Raporun istatistik ve yöntem karşılaştırması bölümlerini yaz:
+
+  **Sonuç:** H2 çürütüldü. Yükselişten sonra C6 −0.12 [−0.20, −0.04],
+  sabit senaryolarda üst uçlar +0.14 ve +0.05; ama 0.7'ye düşüşten sonra
+  +0.31 [+0.04, +0.57]. Toparlanma süresi `failures.md`'de: windowed
+  tahmin 6 görevde, stationary 29'dan fazla görevde toparlanıyor.
+- [x] **8.** (taslak `227430e`, sonuçlarla `ae72bf2`; Alperen gözden geçirir) Raporun istatistik ve yöntem karşılaştırması bölümlerini yaz:
   bootstrap, eşleştirme, end-to-end ile kontrollü koşu farkı.
 
 ---
@@ -295,7 +315,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ### Final testten sonra: H1 analizi
 
-- [ ] **6.** H1'in testleri C1-C3, q = 0.32, v = 0.08'de (D43, D45). H1
+- [x] **6.** (`3baba24`, D47) H1'in testleri C1-C3, q = 0.32, v = 0.08'de (D43, D45). H1
   iki koşulla desteklenir:
   - en az bir senaryoda B1, değeri tuned B0'dan farklı, 1.0 olmayan ve
     gerçek güvenilirlikten en fazla 0.20 uzak bir B0'dan anlamlı olarak
@@ -310,6 +330,10 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
   C3 en iyi B0 ve oracle ile karşılaştırmadır. Başarı ve sorgu sayısını da
   raporla.
+
+  **Sonuç:** H1 desteklendi. C2 altı senaryonun hepsinde sıfırın altında
+  (beşinde B0(0.7), sabit 0.7'de B0(0.6)); C1'in en büyük üst ucu +0.38.
+  Birleşik C1 +0.05 [−0.01, +0.12]: B1 doğru değerden ucuz değil.
 - [x] **7.** (`227430e`, `report/Report.tex` taslak) Raporun giriş, ilgili çalışmalar, yöntem ve reprodüksiyon
   bölümlerini proposal'dan uyarlayarak yaz.
 
@@ -317,16 +341,19 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ## Herkes: 25-30 Aralık
 
-- [ ] Hata analizi. Herkes kendi yöntemi için yazar: nerede kaybediyor,
-  neden, örnek görevler.
-- [ ] Rapor:
+- [x] (`3baba24`, `ae72bf2`) Hata analizi. Herkes kendi yöntemi için yazar: nerede kaybediyor,
+  neden, örnek görevler. Hepsi `docs/final_evaluation/final/analysis/failures.md`'de
+  ve raporun "Failure Analysis" bölümünde; sahipler kendi kısmını okur.
+- [x] (`ae72bf2`) Rapor:
   - Herkes kendi hipotezinin sonuç bölümünü yazar.
   - Ortak figürler:
     - senaryo ve fiyat ayarı başına maliyet/görev;
     - C1-C9 farklarının aralıklarıyla birlikte tek bir grafikte gösterimi.
   - Bir kişi bütün metni tek dil ve stil için okur.
-- [ ] Sunum: slaytlar ve en az bir prova. Herkes kendi bölümünü sunar ama
-  bütün tasarımı anlatabilmelidir.
+- Sunum. Herkes kendi bölümünü sunar ama bütün tasarımı anlatabilmelidir.
+  - [x] Slaytlar: 20 ana ve 3 yedek slayt, Claude artifact'i (Furkan
+    paylaşır). Konuşmacı notları kimin sunacağını yazar.
+  - [ ] En az bir prova.
 
 ## Bilinmeyenler
 
