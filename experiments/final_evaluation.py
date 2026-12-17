@@ -392,15 +392,23 @@ def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
     (D43). Contrasts restricted to the tasks after a change have no pooled
     row.
 
-    Metrics are cost and success. C1 also gets "non_audit_cost", cost minus
-    audit cost: B0 never audits, so this is how much B1 costs beyond its
-    audit spend, H1's second condition (D43).
+    Metrics are cost and success. C1 also gets two costs beyond audit spend
+    (B0 never audits):
+    - "non_audit_cost", cost minus audit cost (D43), reported;
+    - "beyond_audit_cost", which also charges each audit of a task that
+      timed out as one failed execution, the most the step it took could
+      have cost otherwise. H1's second condition uses it (D45).
 
     In the fallback only B3-audit-only runs, so C7 compares it with B2 and
     C6, C8 and C9 are not evaluated (D37, D38).
     """
     if "audit_cost" in data:
         data = data.assign(non_audit_cost=data["cost"] - data["audit_cost"])
+        if {"timed_out", "n_audits"} <= set(data.columns):
+            data = data.assign(
+                beyond_audit_cost=data["non_audit_cost"]
+                + data["timed_out"] * data["n_audits"]
+            )
     keys = ["q", "v", "scenario", "run"]
     groups = [*data.groupby(keys), *data.assign(scenario=POOLED).groupby(keys)]
     output = []
@@ -419,8 +427,12 @@ def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
                 else None
             )
             metrics = ["cost", "success"]
-            if label == "C1" and "non_audit_cost" in group:
-                metrics.append("non_audit_cost")
+            if label == "C1":
+                metrics += [
+                    metric
+                    for metric in ("non_audit_cost", "beyond_audit_cost")
+                    if metric in group
+                ]
             for metric in metrics:
                 result = paired_cluster_bootstrap(
                     per_seed(group, metric, tasks), left, right, metric

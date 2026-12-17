@@ -199,6 +199,47 @@ def test_c1_reports_the_cost_beyond_audit_spend() -> None:
     by_metric = c1.set_index("metric")["mean_diff"]
     assert by_metric["cost"] == pytest.approx(1.08)
     assert by_metric["non_audit_cost"] == pytest.approx(1.0)
+    # Without the timeout and audit columns there is no step adjustment.
+    assert "beyond_audit_cost" not in by_metric
+
+
+def test_c1_charges_audit_steps_of_timed_out_tasks() -> None:
+    """D45: an audit takes a step; in a task that timed out, that step would
+    otherwise have been at most a failed execution, so beyond_audit_cost
+    charges it as one. Tasks that did not time out are not adjusted."""
+    rows = [
+        {
+            "q": 0.32,
+            "v": 0.08,
+            "scenario": "drift 0.9-0.6",
+            "run": "end-to-end",
+            "method": method,
+            "master_seed": seed,
+            "task": task,
+            "cost": cost,
+            "audit_cost": 0.08 * audits,
+            "n_audits": audits,
+            "timed_out": float(task == 0),
+            "success": float(task != 0),
+        }
+        for seed in range(3)
+        for task in range(2)
+        # Task 0 times out: B1's two audits replaced two of B0's failed
+        # executions. Task 1 succeeds after one audit.
+        for method, cost, audits in (
+            ("B1", (48.16 if task == 0 else 1.08), 2 if task == 0 else 1),
+            ("B0-tuned", (50.0 if task == 0 else 1.0), 0),
+        )
+    ]
+    output = pd.DataFrame(final_evaluation.comparisons(pd.DataFrame(rows), True))
+    c1 = output[(output["contrast"] == "C1") & (output["scenario"] != "pooled")]
+    by_metric = c1.set_index("metric")["mean_diff"]
+    # Per task: (48.16 - 50) and (1.08 - 1), averaged over the two tasks.
+    assert by_metric["cost"] == pytest.approx((-1.84 + 0.08) / 2)
+    # Net of the audit price: (48.0 - 50) and (1.0 - 1).
+    assert by_metric["non_audit_cost"] == pytest.approx(-1.0)
+    # The two audit steps of the timed-out task count as failed executions.
+    assert by_metric["beyond_audit_cost"] == pytest.approx(0.0)
 
 
 def test_c7_arms_use_strength_two_and_controlled_arms_b2s_belief() -> None:
