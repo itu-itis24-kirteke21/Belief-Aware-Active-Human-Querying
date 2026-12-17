@@ -3,7 +3,7 @@
 Son güncelleme: 17 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
 takvimdir. Bir maddeyi bitirince `[x]` yapın ve yanına commit'ini yazın.
 Bir karar aldıysanız onu [docs/DECISIONS.md](docs/DECISIONS.md)'ye de yazın.
-Sıradaki karar numarası **D45**. Maddeler kişinin baş harfiyle anılır:
+Sıradaki karar numarası **D47**. Maddeler kişinin baş harfiyle anılır:
 F0, Furkan'ın 0. maddesi; A1, Alperen'in 1. maddesi; I4, İbrahim'in 4.
 maddesi.
 
@@ -19,30 +19,33 @@ maddesi.
 - **Bitti (17 Aralık).** B3 düzeltildi ve gate'i geçti (D39); yedek mod
   devreye alınmadı. Ufuk ve prior testleri (D40), tam gridde doğrulama ve
   CPU bütçesi (D41), timeout 5/20, C10 ve label gap (D42) tamam.
+- **Dondurma (17 Aralık).** Ekip D35 ve D39-D44'ü onayladı. H1 ve H2'nin
+  testleri D45 ve D46 ile son hâlini aldı. Final test `d15e8e4`'ün
+  koduyla donduruldu (D44) ve push edildi.
 - **Kalan.** Sırasıyla:
-  - **Ekip onayı:** D35 ve D39-D43 "agreed (pending team)". Dondurma
-    kaydının taslağı D44'te.
-  - Onaydan sonra push, dondurma ve final test.
-  - Analiz, rapor ve sunum. Rapor taslağı `report/Report.tex`'te.
-- **Açık kararlar.** D35, D39, D40, D41, D42, D43 ekip onayı bekliyor.
-  D44 (dondurma) onaylanmadan test seed'lerine dokunulmaz.
+  - final test (A5), yalnızca bir kez;
+  - analiz, rapor ve sunum. Rapor taslağı `report/Report.tex`'te.
+- **Açık kararlar.** Yok. Final koşu D44'teki komutla, dondurulmuş kodla
+  yapılır; sonuçlar görüldükten sonra hiçbir ayar değişmez.
 
 > **Risk notu kapandı (17 Aralık).** Düzeltilmiş B3 gate'i rahat geçti: C8
 > ortalama −2.18/görev, en kötü hücrede +0.13 (D39). D40 ayarlarıyla da
 > ortalama −2.11, en kötü +0.16 (D41). Yedek mod kodda duruyor ama
 > kullanılmıyor.
 >
-> **Yeni risk: H2 zayıf.** Seçilen ayarda (q = 0.16, yükseliş) C6'nın
+> **Risk: H2 zayıf.** Seçilen ayarda (q = 0.16, yükseliş) C6'nın
 > development aralığı sıfırın hemen altında bitiyor (−0.15 [−0.29, −0.01]).
-> q = 0.32'de drift sonrası C6 belirgin pozitif (+1.47). Ayrıntı D41 ve
-> D43'te.
+> q = 0.32'de drift sonrası C6 belirgin pozitif (+1.47). Belief'i C6'ya
+> göre değiştirmek H2'yi kendi verisine uydurmak olurdu, bu yüzden
+> değiştirilmedi (D46). 20 seed'le aralık daralır ama H2'nin ilk koşulu
+> yine de tutmayabilir.
 >
-> **Yeni açık soru: H1'in C1 testi.** Audit bir adım harcar. Zaman aşımına
+> **Kapandı: H1'in C1 testi (D45).** Audit bir adım harcar. Zaman aşımına
 > giden görevlerde bu adım aksi halde 1 maliyetli başarısız execute olurdu.
-> `non_audit_cost` bunu B1 lehine sayıyor (q = 0.32'de yaklaşık 0.09/görev).
-> Bu adımlar başarısız execute sayılırsa, q = 0.32, v = 0.08'de C1 üç
-> senaryoda sıfırın üstüne çıkıyor. Dondurmadan önce ekip hangi sayımın
-> kullanılacağına karar vermeli (D43, "Caveat for the team").
+> C1 artık bu adımları başarısız execute sayan `beyond_audit_cost`'u
+> kullanıyor (`d15e8e4`), 0.5/görev non-inferiority marjıyla (D25).
+> Development verisinde q = 0.32, v = 0.08'de altı senaryonun hepsinde üst
+> uç +0.5'in altında (en büyüğü +0.44).
 
 ## Herkesin uyacağı kurallar
 
@@ -140,8 +143,8 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
   **Sonuç:** ufuk 1 görev. C7 kollarında prior gücü 2; kontrollü
   varyantlar B2'nin belief'ini kullanır. Ufuk 4 / güç 10 koşulmadı
-  (gerekçe D40'ta). Ekip onayı bekliyor; özellikle seçim kuralı (D40,
-  "Caveats").
+  (gerekçe D40'ta). Ekip onayladı (17 Aralık), adaptive kolu öne alan
+  seçim kuralıyla (D40, "Caveats").
 - [x] **7.** (`11cf718`, D41) Düzeltilmiş B3'ün görev başına CPU süresini yeniden ölç. Tahmin
   42 CPU-saatinden belirgin şekilde farklıysa
   `docs/final_evaluation/README.md`'deki hesap tablosunu güncelle.
@@ -156,8 +159,8 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 - [ ] **8.** Ana test C7'dir: B3'ün audit zamanını kendisinin seçmesi ile
   sabit takvim arasındaki fark. Dondururken belirlenen fiyat ayarında
-  bootstrap aralığı sıfırın altındaysa ve başarıda düşüş saptanmadıysa H3
-  desteklenir.
+  (q = 0.32, v = 0.32, altı senaryo birleşik; D43) bootstrap aralığı
+  sıfırın altındaysa ve başarıda düşüş saptanmadıysa H3 desteklenir.
 
   C8 (sorgu planlama) ve C9 (ρ örnekleme ile ortalama) ikincil
   karşılaştırmalardır. Gate geçilemediyse C8 raporlanmaz.
@@ -192,18 +195,22 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ### 14-18 Aralık: dondurma
 
-- [ ] **3.** (öneri D43'te, `11cf718`; ekip onayı bekliyor) Development sonuçlarına bakarak her hipotez için kriterin
+- [x] **3.** (`11cf718` D43, `6921766` D45-D46; ekip onayladı) Development sonuçlarına bakarak her hipotez için kriterin
   uygulanacağı fiyat ayarını (q, v) seç ve gerekçesiyle DECISIONS'a yaz.
   Ekip onaylamadan dondurma yapılmaz.
-- [ ] **4.** **Dondur.** Ayarları, commit'i ve seed'leri tek bir D kaydında
-  topla. Taslak kayıt D44'te (`11cf718`); ekip onayı bekliyor. Kontrol listesi:
-  - [x] Tüm testler geçiyor: 105 testin 104'ü geçiyor.
+
+  **Sonuç:** H1 q = 0.32, v = 0.08; H2 q = 0.16, yükseliş; H3 q = 0.32,
+  v = 0.32, altı senaryo birleşik. H1'in C1'i ve H2'nin sabit
+  güvenilirlik koşulu 0.5 marjlı non-inferiority testi (D45, D46).
+- [x] **4.** (`6921766`, D44) **Dondur.** Ayarları, commit'i ve seed'leri tek bir D kaydında
+  topla. Kayıt D44'te; kod `d15e8e4`'te donduruldu. Kontrol listesi:
+  - [x] Tüm testler geçiyor: 106 testin 105'i geçiyor.
     `test_modular_policy` bu makinede SCIP olmadığı için çalışmıyor; CI
     SCIP'i kuruyor.
-  - [ ] B3 ve fallback kararları "decided" (D39-D41 ekip onayı bekliyor).
+  - [x] B3 ve fallback kararları "decided" (D38-D41).
   - [x] `PYTHONPATH=src python -m experiments.final_evaluation --smoke --workers 2 --output <boş-klasör>`
     hatasız bitiyor.
-  - [ ] Çalışma dizini temiz ve HEAD push edilmiş. Sürücü `--final`'da
+  - [x] Çalışma dizini temiz ve HEAD push edilmiş. Sürücü `--final`'da
     zaten bunu kontrol eder.
 
 ### 19-24 Aralık: final test
@@ -221,9 +228,14 @@ bu farkın 0.5'in altına inmesi gerekiyor.
   `summary.csv` ve, boyutu uygunsa, `tasks.csv`. Yer olarak
   `docs/final_evaluation/final/` öneriyorum. Koşuyu bir daha çalıştırma.
 - [ ] **7.** **H2 analizi.** Ana test C6'dır: windowed B3 ile stationary
-  B3, kontrollü koşuda. H2 iki koşulla desteklenir:
-  - önceden belirlenen yöndeki değişimden sonraki aralık sıfırın altında;
-  - sabit güvenilirlikte ek maliyet en fazla 0.5/görev.
+  B3, kontrollü koşuda, q = 0.16'da (D43, D46). H2 iki koşulla
+  desteklenir:
+  - yükselişten sonraki (görev 30-59) aralık sıfırın altında;
+  - iki sabit güvenilirlik senaryosunda da aralığın üst ucu +0.5'in
+    altında.
+
+  Dört değişim senaryosundan birinde aralık sıfırın üstündeyse H2
+  çürütülür.
 
   C4/C5 plug-in kontrolleridir, C10 ise ek kontroldür. Yol haritası
   toparlanma süresini de istiyor. Bu isteğe bağlı bir ek analiz olur ve
@@ -268,7 +280,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
   Aynı raporu development verisinde de üret.
 - [x] **2.** (`11cf718`, D42) Alperen'e timeout duyarlılığında destek ol (madde A1).
-- [ ] **3.** D35 için ekip onayını al ve "decided" yap. (Hâlâ bekliyor; D39-D43 ile birlikte sorulmalı.)
+- [x] **3.** (`6921766`) D35 için ekip onayını al ve "decided" yap. Ekip 17 Aralık'ta onayladı.
 - [ ] **4.** (İsteğe bağlı; mypy ve pylint `fb3947d`'de bitti, kalan iki madde kimlik bilgisi ve ekip kararı istiyor) CI:
   - `gh auth login`;
   - `experiments/final_evaluation.py`'deki 2 mypy hatasını ve kendi
@@ -277,17 +289,24 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ### 14-18 Aralık
 
-- [ ] **5.** (Sızıntı testleri `b9ed8b9`'da geçiyor; kayıt onaylanınca son kontrol) Dondurma kaydını gözden geçir. Sızıntı testlerinin
+- [x] **5.** (`d15e8e4`, D44) Dondurma kaydını gözden geçir. Sızıntı testlerinin
   (`tests/test_task_stream.py`, V8/V9) dondurulan commit'te geçtiğini
-  doğrula.
+  doğrula. Geçiyorlar.
 
 ### Final testten sonra: H1 analizi
 
-- [ ] **6.** H1'in testleri C1-C3. H1 iki koşulla desteklenir:
-  - önceden belirlenen fiyat ayarında B1, değeri en fazla 0.20 yanlış olan
-    bir B0'dan anlamlı olarak ucuz (C2);
-  - B1, audit harcaması dışında tuned B0'dan anlamlı olarak pahalı değil
-    (C1).
+- [ ] **6.** H1'in testleri C1-C3, q = 0.32, v = 0.08'de (D43, D45). H1
+  iki koşulla desteklenir:
+  - en az bir senaryoda B1, değeri tuned B0'dan farklı, 1.0 olmayan ve
+    gerçek güvenilirlikten en fazla 0.20 uzak bir B0'dan anlamlı olarak
+    ucuz (C2);
+  - her senaryoda C1 `beyond_audit_cost` aralığının üst ucu +0.5'in
+    altında. Bu metrik audit fiyatını çıkarır, zaman aşımına giden
+    görevlerdeki audit adımlarını başarısız execute sayar.
+
+  Bir senaryoda alt uç +0.5'in üstündeyse ya da hiçbir uygun C2 sıfırın
+  altında değilse H1 çürütülür. Proposal'ın marjsız okuması
+  (`non_audit_cost`) da betimleme olarak raporlanır.
 
   C3 en iyi B0 ve oracle ile karşılaştırmadır. Başarı ve sorgu sayısını da
   raporla.
