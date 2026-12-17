@@ -118,3 +118,23 @@ on 14. The earlier estimate of 42.2 CPU-hours came from the run in
 `results/`, with the old B3 and a two-task horizon. The repaired B3 at that
 horizon would need about 65 (D39); the one-task horizon halves the
 planner's work (D40).
+
+**Final run (D44, D47).** The frozen run finished on 2026-12-17 in 4 h 34 min
+on 8 workers (33.2 CPU-hours of decisions). Its files are in `final/`, with
+`tasks.csv` compressed as `tasks.csv.gz`. Two scripts read them; neither
+reruns a policy:
+
+```sh
+PYTHONPATH=src python -m experiments.analyze_final docs/final_evaluation/final docs/final_evaluation/final/analysis
+PYTHONPATH=src python -m experiments.analyze_failures docs/final_evaluation/final docs/final_evaluation/final/analysis
+```
+
+- `analysis/results.md` and `verdicts.json`: the frozen tests (H1
+  supported, H2 contradicted, H3 supported), the method means per price
+  setting, every contrast and the label gap.
+- `analysis/failures.md`: costs and contrasts split into queries, audits,
+  failed executions and timeouts; timed-out tasks; the reliability
+  estimate's error and recovery time after a change; example tasks.
+- Figures (PNG and PDF): `cost_by_scenario`, `contrasts` (C1–C9 with their
+  intervals), `recovery` (windowed and stationary B3 around a change) and
+  `cost_breakdown`.

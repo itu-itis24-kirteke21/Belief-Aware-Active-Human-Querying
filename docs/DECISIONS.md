@@ -1246,6 +1246,14 @@ settles the driver change that D31 left open.
   - [x] Price settings and tests decided (D43, D45, D46). D35 decided.
   - [x] Working tree clean and HEAD pushed. `--final` checks this again
     when it starts.
+- **Run note (A5, A6):** The final run started on 2026-12-17 at 13:11:43
+  from HEAD `3ca81ec`, whose `experiments/` and `src/` equal `d15e8e4`'s;
+  its manifest records `checkout_has_changes: false`. It ran once, on 8
+  workers, and ended at 17:45:40 with exit code 0 (4 h 34 min). Tuning
+  reproduced the choices above. The task table records 33.2 CPU-hours of
+  decisions, three quarters of them B3's. The outputs are in
+  `docs/final_evaluation/final/`, `tasks.csv` as `tasks.csv.gz` (81 MB as
+  text, 5.8 MB compressed). Results: D47.
 - **Status:** decided. Furkan, 2026-12-17; the team approved the draft on
   2026-12-17 (reported by Furkan). The draft named `b9ed8b9`; the code
   moved to `d15e8e4` for D45, under the authority Furkan gave for H1's and
@@ -1375,3 +1383,96 @@ settles the driver change that D31 left open.
   result, not of the test.
 - **Evidence:** `docs/final_evaluation/development/controlled-d40/`; D41,
   C6.
+
+## D47. Results of the final test (2026-12-17)
+
+- **Decision:** The frozen tests (D43 as amended by D45 and D46) applied to
+  the final run (D44's run note) give: **H1 supported, H2 contradicted, H3
+  supported.** `experiments/analyze_final.py` reads the rows of
+  `comparisons.csv` that the tests name and writes
+  `docs/final_evaluation/final/analysis/results.md` and `verdicts.json`;
+  `experiments/analyze_failures.py` writes `failures.md` from the task
+  table. Neither reruns a policy, and no setting changed after the run.
+  Intervals are 95% paired cluster-bootstrap intervals over the 20 master
+  seeds; negative favors the first method.
+- **H1 (q = 0.32, v = 0.08; tuned B0 = 0.9): supported.**
+  - C2: B1 is cheaper than a qualifying B0 in all six scenarios: B0(0.7)
+    in five (stationary 0.9 −0.42 [−0.49, −0.34], drop to 0.7 −0.61,
+    rise −0.46, drop to 0.6 −1.46, drift −1.32), B0(0.6) under constant
+    0.7 (−1.95 [−2.48, −1.39]). Against B0(0.8), the other qualifying
+    value, B1 is never cheaper (above zero after the drop to 0.7 and under
+    constant 0.9, by at most +0.09).
+  - C1 beyond audit spend: every upper end is below +0.5 (largest +0.38,
+    constant 0.7); two intervals lie above zero but inside the margin
+    (drop to 0.7 +0.08 [+0.03, +0.14], drop to 0.6 +0.14 [+0.06, +0.24]).
+  - The proposal's zero-margin reading (net of the audit price only) is
+    met too: no C1 `non_audit_cost` interval lies above zero.
+  - Description: pooled, B1 costs as much as tuned B0 (C1 +0.05
+    [−0.01, +0.12]) with slightly lower success (−0.003 [−0.005, −0.001]),
+    and much less than the oracle (C3 −0.91 [−1.04, −0.78]), whose true low
+    reliability makes Query-Until-Confident ask until the step limit.
+    Learning protects against a wrong fixed value; it does not beat a
+    well-tuned one.
+- **H2 (q = 0.16, controlled): contradicted.**
+  - C6 after the rise is −0.12 [−0.20, −0.04], below zero, and both
+    constant scenarios have upper ends below +0.5 (0.9: +0.09 [+0.04,
+    +0.14]; 0.7: −0.11 [−0.26, +0.05]). Both conditions for support hold.
+  - But C6 after the drop to 0.7 is +0.31 [+0.04, +0.57], above zero, and
+    D46 makes any change scenario above zero a contradiction, which takes
+    precedence. The drop to 0.6 (−0.00 [−0.59, +0.63]) and the drift
+    (+0.19 [−0.53, +0.84]) are undecided.
+  - Why (`failures.md`): after the drop to 0.7 the windowed belief is
+    closer to the truth (mean error 0.128 against 0.159) and comes back
+    within 0.1 of it after 6 tasks, while the stationary belief does not
+    within the 30 tasks. But B3 with the lower estimate asks more and times
+    out more often (+0.22 of the +0.31 is timeouts, success −0.022
+    [−0.038, −0.005]). A better estimate led to worse decisions.
+  - Description: the plug-in contrasts show no gain from the window
+    either. B2 minus B1 has no interval above or below zero, controlled
+    (C4) or end to end (C5), except end to end under constant 0.9 at
+    q = 0.16 (−0.08 [−0.16, −0.00]); the fast-adapting
+    B2 (strength 2, W = 10) costs more than B1 in most cells (C4 +0.64 and
+    +1.42 on average at q = 0.16 and 0.32).
+- **H3 (q = 0.32, v = 0.32): supported.**
+  - Pooled C7 is −0.23 [−0.36, −0.10]; pooled success differs by −0.001
+    [−0.006, +0.004]. Adaptive B3 bought 0.62 audits per task instead of
+    0.98 and asked fewer questions (−0.15/task in queries, −0.12 in
+    audits). All six scenario means are negative; only constant 0.9 is
+    significant alone (−0.27 [−0.38, −0.16]).
+  - Description: C7 is also below zero at q = 0.16, v = 0.32 (−0.18
+    [−0.25, −0.12]) and above zero at both v = 0.08 settings (+0.24 and
+    +0.45), where adaptive B3 buys about 2.5 audits per task and each takes
+    a step. Audit timing pays when audits are dear, not when they are
+    cheap.
+  - Secondary: controlled B3 minus B2 (C8) is −1.93 [−2.08, −1.76] and
+    −2.32 [−2.44, −2.20] pooled at q = 0.16 and 0.32, below zero in 10 of
+    12 cells and above it only under constant 0.9 at q = 0.16 (+0.08),
+    with success +0.05; most of it is fewer failed executions
+    (−1.88/task) and timeouts (−0.52). Sampling ρ instead of using the mean
+    (C9) is −0.04 and −0.07 pooled, below zero in 2 cells of 12 and above
+    it in none.
+- **Failure analysis (`failures.md`):**
+  - About half of B0-B2's cost comes from the 9% of tasks that time out
+    (31 per task on average, against 2.9 for solved tasks). In those
+    tasks a wrong answer persists and the robot alternates questions
+    (about 25) and failed executions (about 15).
+  - The oracle and the fast B2 time out more (15-16%) in query loops
+    (33-34 questions per timed-out task): with a low assumed reliability
+    Query-Until-Confident cannot reach its threshold.
+  - B3 halves the timeouts (4.3-4.7%) and cuts failed executions from
+    2.6 to 0.7 per task, because its futures treat a failed execution as
+    evidence (D39). Its remaining timeouts are query loops at reliability
+    0.6-0.7 (about 35 questions each).
+  - Label gap: audited answers were 0.2-2.7 points more accurate than all
+    answers; adaptive B3's gap is the smallest (0.2-0.8 points).
+- **Deviations:** none from D44's protocol. The analysis code was written
+  before the run (on the smoke run's files) and committed after it, with
+  the outputs, in `3baba24`; it changed after the run only in style and
+  in which change scenario the recovery figure shows (the drop to 0.7,
+  which decides H2, instead of the drop to 0.6).
+- **Status:** decided. Recorded by Furkan, 2026-12-17, under the authority
+  the team gave for the remaining work. H1's analysis is Furkan's (F6),
+  H2's Alperen's (A7), H3's İbrahim's (I8); each owner should read their
+  part.
+- **Evidence:** `docs/final_evaluation/final/` and its `analysis/`
+  folder.
