@@ -383,9 +383,15 @@ def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
     (D43). Contrasts restricted to the tasks after a change have no pooled
     row.
 
+    Metrics are cost and success. C1 also gets "non_audit_cost", cost minus
+    audit cost: B0 never audits, so this is how much B1 costs beyond its
+    audit spend, H1's second condition (D43).
+
     In the fallback only B3-audit-only runs, so C7 compares it with B2 and
     C6, C8 and C9 are not evaluated (D37, D38).
     """
+    if "audit_cost" in data:
+        data = data.assign(non_audit_cost=data["cost"] - data["audit_cost"])
     keys = ["q", "v", "scenario", "run"]
     groups = [*data.groupby(keys), *data.assign(scenario=POOLED).groupby(keys)]
     output = []
@@ -403,7 +409,10 @@ def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
                 if after and not name.startswith("stationary")
                 else None
             )
-            for metric in ("cost", "success"):
+            metrics = ["cost", "success"]
+            if label == "C1" and "non_audit_cost" in group:
+                metrics.append("non_audit_cost")
+            for metric in metrics:
                 result = paired_cluster_bootstrap(
                     per_seed(group, metric, tasks), left, right, metric
                 )

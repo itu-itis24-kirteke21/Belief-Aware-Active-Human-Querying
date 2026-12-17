@@ -56,8 +56,10 @@ evaluator's actual record correctness.
 
 ### Horizon, reference policy and prices
 
-- Default horizon is the current task plus the next one, with 16 Monte
-  Carlo samples and at most eight simulated decisions per task. Score
+- Default horizon is the current task only (D40; it was the current task
+  plus the next one until D40), with 16 Monte Carlo samples and at most
+  eight simulated decisions per task. B3's prior strength is 2 (D40); its
+  prior mean and window are B2's tuned ones. Score
   execute, up to three priced query candidates, and audit if available.
   Candidates share the reliability draw, sampled future graph selection
   and initial random seed. Actions change what is sampled subsequently.
@@ -249,7 +251,8 @@ for step 05 and has a separate frozen test split.
 
 These pilots predate the repair of D39; the numbers below describe the
 earlier B3. Current numbers are in D39 and later entries of
-`docs/DECISIONS.md`.
+`docs/DECISIONS.md`; the horizon and prior tests on the repaired B3 are D40.
+The pilot CLI keeps its own defaults (two tasks, strength 10).
 
 These runs use development master seeds 10–12 (10–11 for 10 modules),
 12 tasks per stream (8 at 10 modules), q = 0.16, v = 0.08, 16 samples,

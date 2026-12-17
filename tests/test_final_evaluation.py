@@ -173,3 +173,29 @@ def test_pooled_contrast_averages_each_seeds_scenarios() -> None:
     assert row["mean_diff"] == pytest.approx(2.5)
     per_scenario = output[output["scenario"] != final_evaluation.POOLED]
     assert set(per_scenario["contrast"]) == {"C6", "C7"}
+
+
+def test_c1_reports_the_cost_beyond_audit_spend() -> None:
+    """H1's second condition: B1's cost minus its audit cost, against tuned
+    B0, which never audits."""
+    rows = [
+        {
+            "q": 0.32,
+            "v": 0.08,
+            "scenario": "stationary 0.9",
+            "run": "end-to-end",
+            "method": method,
+            "master_seed": seed,
+            "task": 0,
+            "cost": cost + audit,
+            "audit_cost": audit,
+            "success": 1.0,
+        }
+        for seed in range(3)
+        for method, cost, audit in (("B1", 2.0 + seed, 0.08), ("B0-tuned", 2.0, 0.0))
+    ]
+    output = pd.DataFrame(final_evaluation.comparisons(pd.DataFrame(rows), True))
+    c1 = output[(output["contrast"] == "C1") & (output["scenario"] != "pooled")]
+    by_metric = c1.set_index("metric")["mean_diff"]
+    assert by_metric["cost"] == pytest.approx(1.08)
+    assert by_metric["non_audit_cost"] == pytest.approx(1.0)

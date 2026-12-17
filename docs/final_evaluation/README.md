@@ -21,8 +21,9 @@ The driver tunes B0–B2 per cost regime on development seeds 0–9. The test jo
 are created only after those choices and settings have been written to the
 manifest. B0 at 1.0 remains a valid fixed comparator. If it wins tuning, the
 Bayesian prior mean is 0.99 to keep both Beta parameters positive. Final B3
-uses the documented two-task, 16-sample, eight-step, three-query defaults
-selected before test results. Both C7 arms use the same planner and belief;
+uses the defaults chosen on development data before the test (D40): a
+one-task horizon, 16 samples, eight simulated decisions per task, three query
+candidates, and prior strength 2 with B2's tuned prior mean and window. Both C7 arms use the same planner and belief;
 the fixed arm uses the development-tuned schedule. Controlled variants share
 one collector's audits. The independent bootstrap unit is the master seed.
 
@@ -44,7 +45,9 @@ metric. Contrasts over all tasks (C1–C3 and C7–C9) also get a row with
 scenario `pooled`. That row pairs each master seed's mean over every task
 of the six scenarios, which is the mean of its six scenario means, with the
 same cluster bootstrap. C4–C6 use only the tasks after a change, so they
-have no pooled row (D43).
+have no pooled row (D43). Besides cost and success, C1 has the metric
+`non_audit_cost` (cost minus audit cost). B0 never audits, so it is what B1
+costs beyond its audit spend, H1's second condition.
 
 **Label gap (TASKS.md, F1).** `label_counts.csv` has, per run, method, master
 seed and reliability level, the number of answers, how many were right, how
@@ -84,6 +87,7 @@ folder per run (`manifest.json`, `comparisons.csv`, `summary.csv`,
 | Folder | Run | Decision |
 |---|---|---|
 | `main-b3repair` | repaired B3, full grid, seeds 0–9 | D39 (gate) |
+| `sweep-h{1,2,4}-s{2,10}` | horizon × B3 prior strength, C7 arms, q = 0.16, seeds 0–4 | D40 |
 
 **Compute.** The run in `results/` is the same grid, so its process CPU time
 (`cpu_s`, summed over tasks) measures what the final test needs:
