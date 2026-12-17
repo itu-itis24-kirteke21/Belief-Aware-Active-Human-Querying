@@ -13,7 +13,7 @@ expert callables, true reliability or change times.
 
 | Decision | Real simulator | Rollout model |
 |---|---|---|
-| Execute | Success or failure is returned by the evaluator. Failure costs 1. An unsolved task at the actual cap also pays the timeout penalty. | Success requires every active local output to match its sampled target. This follows the all-correct event in D18; possible error cancellations in the real simulator are omitted. A failed action's bit is not inverted. |
+| Execute | Success or failure is returned by the evaluator. Failure costs 1. An unsolved task at the actual cap also pays the timeout penalty. The planner sees the outputs at each failed execution of the task (`PlanningView.failed_outputs`). | Success requires every active local output to match its sampled target. This follows the all-correct event in D18; possible error cancellations in the real simulator are omitted. A failed action's bit is not inverted. The targets are drawn given the task's failed executions: each failed output vector has a wrong output, so executing again there fails (D39). |
 | Query(i) | Ask about module i, charge its query cost and record its response and parent-input snapshot. Combined answers apply to the exact snapshot, including when that snapshot recurs. | One opaque Boolean target is sampled per module and input tuple. Synthetic answers agree with it with probability rho. The DAG is recomputed in topological order, using combined answers for matching inputs and otherwise a synthetic robot value whose accuracy is set by public module confidence. A changed parent output can invalidate and later reactivate downstream responses. |
 | Audit | D28 draws uniformly among unaudited records from the previous five tasks, up to three audits per task. | Sample the same choice from the visible pool and consume a step and audit cost. A record created in the rollout retains its sampled correctness from acquisition. An old observed record uses the acquisition-time model below. |
 
@@ -66,9 +66,17 @@ evaluator's actual record correctness.
   actual future graphs or answers. Rollouts stop at the public stream end.
 - The continuation uses the same cost-aware one-step rule for all
   alternatives. It ranks a module by query price and the change in the
-  product of module confidences if its confidence improved. The residual
-  failure loss uses the current step budget. The reference compares the price of changing the recovery state against
-  trying again. An observed failure affects this cost comparison while the
+  product of module confidences after one more answer. A first answer
+  replaces the robot's output, so the module is then right with the
+  belief's estimate ρ̂, even when the robot was surer; a module that
+  already has answers at its inputs gets max(c_i, ρ̂). Equal costs go to
+  the less confident module (D39). The residual failure loss uses the
+  current step budget. The reference compares the price of changing the
+  recovery state against trying again.
+- If executing at the current outputs already failed (real or simulated),
+  executing again costs the full loss, and the queries are ranked with
+  the confidences given the failure, (c_i − P̂)/(1 − P̂): modules the robot
+  is sure of stay sure, doubtful ones become more doubtful (D39). The
   action value stays opaque.
 - At later hypothetical task starts, the reference can buy the common
   fixed-schedule audit. This lets a query create a verification opportunity
@@ -81,6 +89,66 @@ evaluator's actual record correctness.
   pricing. They differ in which decision steps offer auditing. In a
   controlled replay the planner sees the collector's issued labels and
   plans no new audit purchases.
+
+### Repair after the development run (D39)
+
+In the development run (`2b6e69e`) B3 cost 10.8 per task against 5.4 for
+tuned B0, timed out in 27% of tasks, made about five failed executions per
+task, and lost C8 to the plug-in rule in all 24 cells (+5.6 per task on
+average). Decision traces on development seeds (`final_evaluation.py
+--development`, controlled B3 against controlled B2) showed two causes:
+
+- **Repeated failed executions.** After a failed execution B3 executed
+  again with the same outputs, often four or five times in a row. Every
+  simulated future drew the current task afresh, so executing again
+  succeeded with the prior probability P̂ (about 0.7), while in the real
+  task the same outputs give the same action and fail again. The success
+  estimate ignored the evidence of the failure.
+- **Queries about modules the robot is sure of.** With combined answers,
+  one more answer about an answered module does not raise P̂ in the
+  one-step model, and max(c_i, ρ̂) = c_i for a robot module with c_i = 1.
+  All queries then tied, and the three candidates were the first modules
+  in topological order, usually ones the robot was sure of. A first answer
+  about such a module replaces its sure output with one that is right only
+  with probability ρ.
+
+Fixes (`experiments/rollout.py`, `experiments/task_runner.py`):
+
+- `run_task` passes the outputs at each failed execution of the task to
+  the planner (`PlanningView.failed_outputs`). They are the policy's own
+  forward pass and the execution result it saw (D18).
+- `_World.condition` draws the hidden values given these failures. For the
+  latest failed vector the draw is exact and sequential: while all
+  earlier outputs were right, output i is right with probability
+  p_i (1 − T_{i+1}) / (1 − T_i), where T_i is the product of p_j for j ≥ i.
+  Earlier failed vectors are enforced by rejection (64 attempts; then the
+  output most likely to be wrong is taken as wrong). `_World.succeeds`
+  also refuses a failed vector, real or simulated.
+- `after_failure` and the `answered` flags change the reference rule as
+  described above.
+- Each sample's conditioned world is drawn once and copied for every
+  candidate action (`_branch_start`, `_World.fork`): same results, less
+  CPU.
+
+Two other places the proposal pointed to were checked and left unchanged:
+the truncation cost min(C_E, min_i C_i) and the timeout cost. After the
+fixes B3 times out less often than B2, so neither drove the loss.
+
+**Gate result (D39).** On development seeds 0–9 of the test split, over
+the full grid, controlled windowed B3 minus controlled B2 (C8) is −2.18
+per task on average. It is significantly below zero in 20 of 24 cells, and
+at most +0.13 (stationary 0.9, q = 0.16), so B3 passes the gate and the
+fallback is not used. End to end, fixed-schedule B3 costs 3.50 per task
+against 5.40 for tuned B0 and 5.66 for B2. Its success rate is 0.96
+against 0.91, with 4% timeouts against 9% and 0.7 failed executions per
+task against 2.6. The run's summary files are in
+`docs/final_evaluation/development/main-b3repair/`.
+
+Tests (`tests/test_rollout.py`): the runner reports failed outputs; the
+conditioned draw matches the exact conditional with and without keyed
+draws; every failed vector gets a wrong output; the planner does not
+execute again where execution failed; confidences after a failure; the
+reference does not ask about a module the robot is sure of.
 
 ### Fallback: audit-only mode (D38)
 
@@ -159,6 +227,17 @@ PYTHONPATH=src python -m experiments.pilot_rollout --nodes 10 --failures 3 --tas
 PYTHONPATH=src python -m experiments.pilot_rollout --audit-only --nodes 10 --failures 3
 ```
 
+The development runs of D39 and later use the evaluation driver on the
+development streams of D31 (test split, master seeds 0–19), so they run
+the frozen pipeline with tuned B0–B2:
+
+```sh
+PYTHONPATH=src python -m experiments.final_evaluation --development --seeds 10 --workers 14 --choices-from docs/final_evaluation/results/manifest.json --output experiments/results/development/main-b3repair
+```
+
+`--choices-from` reuses the B0–B2 tuning recorded for the same settings;
+without it the driver tunes again (about 12 minutes on 14 workers).
+
 The CLI only uses development seeds, starts with the step 03 pilot's
 0.9 prior mean, strength 10, one audit per task and window 5, and records the
 settings, seed unit, runtime and paired contrasts. High latency should be
@@ -167,6 +246,10 @@ before considering dropping adaptive auditing. The full D29 evaluation is
 for step 05 and has a separate frozen test split.
 
 ## Development pilot results
+
+These pilots predate the repair of D39; the numbers below describe the
+earlier B3. Current numbers are in D39 and later entries of
+`docs/DECISIONS.md`.
 
 These runs use development master seeds 10–12 (10–11 for 10 modules),
 12 tasks per stream (8 at 10 modules), q = 0.16, v = 0.08, 16 samples,

@@ -800,3 +800,84 @@ settles the driver change that D31 left open.
   `_World.keyed`); `experiments/task_runner.py` (`audit_planner`);
   `tests/test_rollout.py`, the fallback tests; `docs/rollout/README.md`,
   "Fallback: audit-only mode (D38)".
+
+## D39. B3's recovery repaired; B3 passes the gate (2026-12-17)
+
+- **Decision:**
+  - **Repair (TASKS.md, I1-I2).** B3 now uses the current task's failed
+    executions as evidence, and its reference rule no longer asks about
+    modules the robot is sure of. Details in `docs/rollout/README.md`,
+    "Repair after the development run (D39)"; code in `b44ad65`:
+    - `run_task` gives the planner the outputs at each failed execution
+      (`PlanningView.failed_outputs`);
+    - the simulated hidden values are drawn given these failures (exact
+      sequential draw for the latest one, rejection for earlier ones), so
+      executing again with unchanged outputs fails in every simulated
+      future;
+    - in the reference rule a first answer counts with quality ρ̂ (an
+      answered module with max(c_i, ρ̂)), ties go to the less confident
+      module, and after a failure at the current outputs executing costs
+      the full loss and confidences become (c_i − P̂)/(1 − P̂).
+
+    The truncation cost and the timeout cost were checked and left as
+    they were.
+  - **Gate (I3).** We measured it with the evaluation driver
+    (`final_evaluation.py --development`). Data: development seeds 0-9 of
+    the test split (D31), all 24 cells (4 price settings × 6 scenarios).
+    Settings: default `RolloutSettings` (16 samples, horizon 2 tasks,
+    8 simulated decisions per task, 3 query candidates), with the B0-B2
+    tuning of `docs/final_evaluation/results/manifest.json`. Tuning again
+    reproduces that tuning exactly (`6bfc5cb`).
+    C8, controlled windowed B3 minus controlled B2:
+    - **−2.18 per task** on average over the cells;
+    - significantly below zero in 20 of 24 cells;
+    - significantly above zero in 2, the stationary 0.9 pair at q = 0.16:
+      +0.13 [+0.01, +0.25]. That is the largest value and below the
+      +0.5 threshold, as is every other cell.
+
+    Controlled runs do not depend on v, so the 24 cells are 12 distinct
+    pairs.
+  - **Fallback not activated (I4).** The final test runs the full B3
+    arms, and C8 is evaluated as a secondary contrast (D37). The
+    audit-only mode (D38) stays in the code, unused.
+- **Status:** agreed (pending team). Furkan, 2026-12-17. İbrahim, owner of
+  the planner and H3, is to confirm.
+- **Why:** In the development run of `2b6e69e`, B3 lost C8 in all 24
+  cells (+5.6 per task). Decision traces showed two causes:
+  - after a failed execution, B3 executed again with the same outputs,
+    because every simulated future drew the current task afresh;
+  - when all one-step query gains were tied, B3 asked about modules the
+    robot was sure of, in index order.
+- **Results** (end-to-end means over the 24 cells, development seeds 0-9;
+  description, not tests):
+
+  | Method | Cost/task | Success | Timeout | Failed executions | Audits |
+  |---|---|---|---|---|---|
+  | B0 (tuned) | 5.40 | 0.91 | 0.09 | 2.56 | 0 |
+  | B2 | 5.66 | 0.91 | 0.09 | 2.55 | 0.98 |
+  | B3 (adaptive) | 3.62 | 0.96 | 0.04 | 0.70 | 1.73 |
+  | B3 (fixed) | 3.50 | 0.96 | 0.04 | 0.70 | 0.98 |
+
+  B0 and B2 agree with the earlier run (5.43 and 5.67 there, over 20 seeds).
+  Other contrasts on these data:
+  - **C7, adaptive minus fixed:** +0.12 on average; significantly above
+    zero in 5 cells and below zero in none. At v = 0.08 the adaptive arm
+    buys 2.5 audits per task against the schedule's 0.98, and they do not
+    pay. Each audit costs v and one decision step, so it also adds
+    timeouts. At v = 0.32 it buys about as many audits as the schedule
+    (C7 between −0.32 and +0.21, no cell significant).
+  - **C6, windowed minus stationary:** −0.07 on average; below zero in 8
+    cells (rise in both q, stationary 0.7 at q = 0.32, drift at q = 0.16),
+    above zero in none.
+  - **C9:** no cell differs significantly.
+
+  I6 tests the horizon and the prior strength against C7.
+- **Run note:** The run was stopped by a tool time limit after 190 of its
+  240 jobs. The completed jobs are complete; the driver writes a job only
+  when it finishes. The 50 missing jobs (q = 0.32, v = 0.32, scenarios 1-5,
+  seeds 0-9) ran separately at `fb3947d`, which changes only lint (smoke
+  outputs identical to `6bfc5cb`), and were merged. The merged manifest
+  names both parts.
+- **Evidence:** `docs/final_evaluation/development/main-b3repair/`
+  (manifest, comparisons, summary, labels); `tests/test_rollout.py`, the
+  D39 tests; `docs/rollout/README.md`.

@@ -34,9 +34,49 @@ PYTHONPATH=src python -m experiments.final_evaluation --final --workers 8 --outp
 ```
 
 Use a fresh output directory. The driver writes `manifest.json` before test
-jobs, appends `tasks.csv` as paired streams complete, then writes
-`comparisons.csv` and `summary.csv`. The small smoke run uses only development
-data; the hypothesis tests need completed held-out outputs.
+jobs, appends `tasks.csv` and `label_counts.csv` as paired streams complete,
+then writes `comparisons.csv`, `summary.csv` and `labels.csv`. The small smoke
+run uses only development data; the hypothesis tests need completed held-out
+outputs.
+
+**Label gap (TASKS.md, F1).** `label_counts.csv` has, per run, method, master
+seed and reliability level, the number of answers, how many were right, how
+many were audited and how many of those were right (`protocol.label_selection`).
+`labels.csv` pools the seeds and adds `accuracy_all`, `accuracy_audited` and
+`label_gap` (audited minus all) per price setting, scenario, run, method and
+reliability level. Methods that do not audit, and every method in a
+controlled run, have no audited accuracy; the collector's row is the
+controlled runs' label gap.
+
+**Development runs.** `--development` runs the same pipeline on the
+development streams of D31 (test split, master seeds 0–19). Its options are
+for development checks only; `--final` refuses them:
+
+| Option | Use |
+|---|---|
+| `--seeds N` | the first N development seeds |
+| `--timeout-penalty 5` / `20` | timeout sensitivity (D17; TASKS.md, A1) |
+| `--rule balanced-2` | C10: C1 and C4 under Workload-Aware (A2) |
+| `--regimes Q:V ...`, `--scenarios INDEX ...` | a subset of the grid |
+| `--b3-arms ARM ...` | B3 arms to run (`adaptive fixed windowed stationary mean audit-only`; none for B0–B2 only) |
+| `--rollout-tasks`, `--rollout-samples`, `--b3-prior-strength` | horizon and prior tests (I6) |
+| `--choices-from manifest.json` | reuse the B0–B2 tuning of an earlier run with the same settings |
+
+Tuning runs every tuning stream as its own job, so all workers share it; the
+choices do not depend on the number of workers. On the four price settings
+at λ_T = 10 it reproduces the choices in `results/manifest.json` exactly.
+
+The driver cannot resume a stopped run. A long run should therefore be
+started so that it outlives the terminal or tool that launched it, for
+example with `nohup` or as a detached process.
+
+Summary files of the development runs since D39 are in `development/`, one
+folder per run (`manifest.json`, `comparisons.csv`, `summary.csv`,
+`labels.csv`; the large `tasks.csv` stays in `experiments/results/`):
+
+| Folder | Run | Decision |
+|---|---|---|
+| `main-b3repair` | repaired B3, full grid, seeds 0–9 | D39 (gate) |
 
 **Compute.** The run in `results/` is the same grid, so its process CPU time
 (`cpu_s`, summed over tasks) measures what the final test needs:
