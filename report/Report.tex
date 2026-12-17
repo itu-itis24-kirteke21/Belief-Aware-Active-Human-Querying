@@ -330,18 +330,24 @@ final test uses test-split seeds 20--39, once, at a frozen commit that the
 manifest records; no setting changes after its results are seen.
 
 \textbf{Prespecified criteria.} Each hypothesis is decided in one price
-setting, chosen on development streams before the freeze (D43); the other
-cells are description. \pending{Pending the team's approval of D43,
-including how C1 counts the audit's step (Section~\ref{sec:development}).}
+setting, chosen on development streams and frozen before the final run
+(D43--D46); the other cells are description. Both ``does not cost more''
+conditions are non-inferiority tests with the .5/task margin for small
+effects: the upper end of the interval must lie below $+.5$.
 \begin{itemize}
 \item \textbf{H1} ($q=.32$, $v=.08$) is supported if, in at least one
 scenario, B1 is significantly cheaper than a B0 whose value differs from tuned
 B0's, is not 1, and is at most .20 from the true reliability throughout (C2),
-and if in no scenario B1 is significantly costlier than tuned B0 beyond its
-audit spend (C1).
+and if in every scenario B1's cost beyond its audit spend exceeds tuned B0's
+by significantly less than .5/task (C1). Beyond audit spend means without the
+audit price and with each audit of a timed-out task charged as a failed
+execution, since its step would otherwise have been at most one. It is
+contradicted if C1 is significantly above $+.5$ in some scenario or no
+qualifying C2 is below zero. This adds the step charge and the margin to the
+proposal's wording, which we also report.
 \item \textbf{H2} ($q=.16$, the rise .70$\to$.90) is supported if windowed
 minus stationary B3 (C6) has an interval below zero after the rise and, under
-both constant reliabilities, is not significantly above $+.5$/task. It is
+both constant reliabilities, is significantly below $+.5$/task. It is
 contradicted if C6 is significantly above zero after any change.
 \item \textbf{H3} ($q=.32$, $v=.32$) is supported if B3 choosing when to
 audit is significantly cheaper than B3 on the fixed schedule (C7), pooled
@@ -406,6 +412,10 @@ stationary B3 (C6) after a change was below zero only after the rise at
 $q=.16$ ($-0.15$ [$-0.29$, $-0.01$]) and above zero after the drift at $q=.32$
 ($+1.47$ [$+0.77$, $+2.12$]); under constant reliability its upper ends at
 $q=.16$ were $+0.27$ and $+0.25$. H2's development evidence is therefore weak.
+After a drop the windowed belief was closer to the truth but made the planner
+ask more, which did not repay its price; at $q=.32$ the prior outweighed the
+window's few audits. Changing the belief to improve C6 would tune H2's test on
+its own data, so the belief stays as the proposal defines it (D46).
 Sampling $\rho$ instead of using the mean (C9) differed in one cell of 12. The
 label gap stayed small: at reliability .6, .7 and .9, audited answers were
 0 to 3 points more accurate than all answers (for example B1
@@ -431,8 +441,11 @@ Query-Until-Confident, about .09/task at $q=.32$. Charging each audit step of
 a timed-out task as a failed execution puts C1 beyond audit spend above zero
 in three scenarios at $q=.32$, $v=.08$ (drift $+0.10$, drop to .6 $+0.11$,
 drop to .7 $+0.05$). H1's C1 test therefore depends on how the audit's step is
-counted, which the team must fix before the freeze (D43). Pooled C7 is robust
-to the same adjustment ($-0.33$ [$-0.46$, $-0.21$] at $q=v=.32$).
+counted. The frozen test charges each such step as a failed execution and uses
+the .5/task margin (D45); with these, all six upper ends at $q=.32$, $v=.08$
+were below $+.5$ (largest $+0.44$), while at $q=.16$ the drift's interval lay
+above zero ($+0.47$ [$+0.23$, $+0.72$]). Pooled C7 is robust to the same
+adjustment ($-0.33$ [$-0.46$, $-0.21$] at $q=v=.32$).
 
 \section{Results}\label{sec:results}
 \pending{After the final run: one subsection per hypothesis, written by its

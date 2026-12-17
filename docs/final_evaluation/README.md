@@ -45,9 +45,15 @@ metric. Contrasts over all tasks (C1–C3 and C7–C9) also get a row with
 scenario `pooled`. That row pairs each master seed's mean over every task
 of the six scenarios, which is the mean of its six scenario means, with the
 same cluster bootstrap. C4–C6 use only the tasks after a change, so they
-have no pooled row (D43). Besides cost and success, C1 has the metric
-`non_audit_cost` (cost minus audit cost). B0 never audits, so it is what B1
-costs beyond its audit spend, H1's second condition.
+have no pooled row (D43). Besides cost and success, C1 has two costs
+beyond audit spend (B0 never audits):
+
+- `non_audit_cost`, cost minus audit cost;
+- `beyond_audit_cost`, which also charges each audit in a task that timed
+  out as one failed execution. An audit takes one of the 40 steps, and in a
+  task that times out that step would otherwise have cost at most a failed
+  execution. H1's second condition uses this metric, with a non-inferiority
+  margin of 0.5 per task (D45).
 
 **Label gap (TASKS.md, F1).** `label_counts.csv` has, per run, method, master
 seed and reliability level, the number of answers, how many were right, how

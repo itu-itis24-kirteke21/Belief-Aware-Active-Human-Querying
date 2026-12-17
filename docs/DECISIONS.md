@@ -671,7 +671,7 @@ settles the driver change that D31 left open.
   The claim that adaptive timing "is a data-dependent stopping rule and keeps
   it exact" is removed. That argument holds only when timing depends on the
   audit labels alone. Methods, code and the label-gap report are unchanged.
-- **Status:** agreed (pending team). Furkan, 2026-12-06.
+- **Status:** decided. Furkan, 2026-12-06; the team confirmed on 2026-12-17 (reported by Furkan).
 - **Why:** A reviewer noted that adaptive auditing can cause selection bias,
   so the exact-posterior claim is not mathematically correct. The proposal
   already reported a label gap, which contradicted the claim. Uniform
@@ -840,8 +840,7 @@ settles the driver change that D31 left open.
   - **Fallback not activated (I4).** The final test runs the full B3
     arms, and C8 is evaluated as a secondary contrast (D37). The
     audit-only mode (D38) stays in the code, unused.
-- **Status:** agreed (pending team). Furkan, 2026-12-17. İbrahim, owner of
-  the planner and H3, is to confirm.
+- **Status:** decided. Furkan, 2026-12-17; the team confirmed on 2026-12-17 (reported by Furkan).
 - **Why:** In the development run of `2b6e69e`, B3 lost C8 in all 24
   cells (+5.6 per task). Decision traces showed two causes:
   - after a failed execution, B3 executed again with the same outputs,
@@ -925,8 +924,9 @@ settles the driver change that D31 left open.
     strength for adaptive B3 at horizon 1 and no better at horizon 2.
     Horizon 4 was no cheaper than horizon 1 at strength 2, and it needs
     about four times the CPU (I7).
-- **Status:** agreed (pending team). Furkan, 2026-12-17. İbrahim, owner of
-  the planner and H3, and Alperen, who shares I6, are to confirm.
+- **Status:** decided. Furkan, 2026-12-17; the team confirmed on
+  2026-12-17 (reported by Furkan), with the rule that favors the adaptive
+  arm (see the caveats).
 - **Why:** The pilots showed C7's sign depending on the horizon and the
   prior strength (−2.27 to +2.75). These tests settle both on the 10-module
   benchmark, as the proposal planned for December 14-18.
@@ -1006,8 +1006,7 @@ settles the driver change that D31 left open.
     should need less. No budget cut is needed: samples, candidates and
     simulated decisions stay as they are. Expect 4-5 hours on 8 workers,
     or about 3 hours on 14.
-- **Status:** agreed (pending team). Furkan, 2026-12-17. İbrahim (gate,
-  I7) and Alperen (C6) are to confirm.
+- **Status:** decided. Furkan, 2026-12-17; the team confirmed on 2026-12-17 (reported by Furkan).
 - **Why:** D40 changed the horizon and, for the C7 arms, the prior
   strength. The gate (D39) and the compute estimate were measured at the
   old settings.
@@ -1082,8 +1081,8 @@ settles the driver change that D31 left open.
     B3's adaptive audit timing does not widen it. The drift levels between
     0.6 and 0.9 have 20-100 audits each, so their gaps are noise
     (±0.3).
-- **Status:** agreed (pending team). Furkan, 2026-12-17, with Alperen's
-  items A1 and A2 (Furkan supported A1, F2). Alperen is to confirm.
+- **Status:** decided. Furkan, 2026-12-17, with Alperen's items A1 and
+  A2 (Furkan supported A1, F2); the team confirmed on 2026-12-17 (reported by Furkan).
 - **Why:** The proposal promised the timeout sensitivity, the Workload-Aware
   control and a label-gap report for every setting.
 - **Run note:** The first λ_T = 5 run was stopped by hand after its
@@ -1152,9 +1151,11 @@ settles the driver change that D31 left open.
     H1's owner, has not decided yet.
   - H3 is robust to the same adjustment. Pooled C7 at q = 0.32,
     v = 0.32 stays −0.33 [−0.46, −0.21].
-- **Status:** agreed (pending team). Furkan, 2026-12-17, for Alperen's
-  item A3. Each owner is to confirm their own hypothesis: Furkan H1, Alperen
-  H2, İbrahim H3. Freezing waits for this decision (TASKS.md, A3).
+  - **Resolved in D45:** H1's C1 test charges the audit's step and uses
+    the 0.5 margin of D25.
+- **Status:** decided, as amended by D45 (H1) and D46 (H2). Furkan,
+  2026-12-17, for Alperen's item A3; the team confirmed on 2026-12-17
+  (reported by Furkan). H3 is unchanged.
 - **Why each setting** (development seeds 0-9; B0-B2 from the D39 run,
   B3 from D41):
   - **H1.** At q = 0.32, v = 0.08:
@@ -1184,16 +1185,16 @@ settles the driver change that D31 left open.
   `main-d40/`, `controlled-d40/`, `timeout-5/`, `timeout-20/`; the
   `non_audit_cost` metric (`4ed610f`).
 
-## D44. Freeze record, draft (2026-12-17)
+## D44. Freeze record (2026-12-17)
 
-- **Decision:** This is the record that freezes the final test (TASKS.md,
-  A4), written ahead so that the team approves one complete text. **It is
-  not frozen yet.** Freezing needs D39-D43 to be "decided" and this entry
-  to be approved. Until then nothing runs on the test seeds.
-  - **Code.** The code as of `b9ed8b9`. Commits after it change only
-    documents and the report. The freeze commit is the first pushed
-    commit after the approval whose `experiments/` and `src/` equal
-    `b9ed8b9`'s. The final manifest records it.
+- **Decision:** This record freezes the final test (TASKS.md, A4). From
+  here on nothing in `experiments/` or `src/` changes before the final run,
+  and the run happens once.
+  - **Code.** `experiments/` and `src/` as of `d15e8e4` (D45's C1 metric,
+    on top of `b9ed8b9`). Commits after it change only documents and the
+    report. The final run starts from the pushed HEAD of `project`; its
+    manifest records the commit, and its `experiments/` and `src/` must
+    equal `d15e8e4`'s.
   - **Benchmark (D29).** 10-module all-AND graphs from the source
     generator (edge probability 0.3, 3 failing modules, confidences
     1.0/0.1); the six scenarios of 60 tasks; q ∈ {0.16, 0.32} ×
@@ -1214,6 +1215,15 @@ settles the driver change that D31 left open.
     (D39).
   - **Seeds.** Test split, master seeds 20-39, one stream per seed,
     scenario and price setting (480 paired streams). They are used once.
+  - **Tests of the hypotheses.** D43 as amended by D45 (H1) and D46 (H2);
+    contrasts and bootstrap as in D23, D25, D29 and D37. In short:
+    - H1 at q = 0.32, v = 0.08: C2 below zero against a qualifying B0 in
+      at least one scenario, and C1 `beyond_audit_cost` with an upper end
+      below +0.5 in every scenario;
+    - H2 at q = 0.16: C6 after the rise below zero, and C6 with an upper
+      end below +0.5 in both stationary scenarios;
+    - H3 at q = 0.32, v = 0.32: pooled C7 cost below zero, and pooled C7
+      success not below zero.
   - **Run.** `PYTHONPATH=src python -m experiments.final_evaluation
     --final --workers 8 --output experiments/results/final-step05`.
     - Start it so that it outlives the terminal (for example `nohup`). The
@@ -1221,26 +1231,147 @@ settles the driver change that D31 left open.
       new folder at the same commit, without opening `tasks.csv`, and
       record this here.
     - Expected compute: about 40 CPU-hours, 4-5 hours on 8 workers (D41).
-  - **Tests of the hypotheses.** D43; contrasts and bootstrap as in D23,
-    D25, D29 and D37.
   - **Outputs.** Commit `manifest.json`, `comparisons.csv`, `summary.csv`
     and `labels.csv` to `docs/final_evaluation/final/`; `tasks.csv` too
     if its size allows (about 80 MB for the final grid). Do not run
     again.
-- **Checklist (A4, F5)**, at `b9ed8b9` and the docs commits after it:
-  - [x] Tests: 104 of 105 pass in Python 3.12. `test_modular_policy` needs
+- **Checklist (A4, F5)**, at `d15e8e4`:
+  - [x] Tests: 105 of 106 pass in Python 3.12. `test_modular_policy` needs
     the SCIP executable, which this machine lacks; CI installs it. The
     leak tests (`tests/test_task_stream.py`, V8/V9) pass.
   - [x] `final_evaluation.py --smoke --workers 2` finishes and writes all
-    six files.
-  - [ ] B3 and fallback decisions decided: D39-D41 are "agreed (pending
-    team)".
-  - [ ] Price settings decided: D43 is "agreed (pending team)". This
-    includes how H1's C1 test counts the audit's step (D43, "Caveat for
-    the team"). D35 also still waits for the team.
-  - [ ] Working tree clean and HEAD pushed: the commits since `4412a10`
-    are local. `--final` refuses to start until HEAD is pushed.
-- **Status:** proposed (pending team). Furkan, 2026-12-17. Alperen runs the
-  final test after the team approves (TASKS.md, A5).
+    six files. Its B0-B2 rows equal those of the smoke run at `6bfc5cb`;
+    only B3's rows differ, as D40 intends.
+  - [x] B3 and fallback decisions decided (D38-D41).
+  - [x] Price settings and tests decided (D43, D45, D46). D35 decided.
+  - [x] Working tree clean and HEAD pushed. `--final` checks this again
+    when it starts.
+- **Status:** decided. Furkan, 2026-12-17; the team approved the draft on
+  2026-12-17 (reported by Furkan). The draft named `b9ed8b9`; the code
+  moved to `d15e8e4` for D45, under the authority Furkan gave for H1's and
+  H2's tests. Alperen runs the final test (TASKS.md, A5).
 - **Why:** The proposal and TASKS.md ask for one record of the frozen
   settings, commit and seeds before the final run.
+
+## D45. H1's C1 test charges the audit's step and uses the 0.5 margin (2026-12-17)
+
+- **Decision (amends D43, H1):**
+  - **Metric.** C1's condition uses `beyond_audit_cost` (`d15e8e4`):
+    cost − audit cost + timed_out × n_audits. Each audit in a task that
+    timed out is charged as one failed execution, the most its step could
+    have cost otherwise (a query costs q < 1). `non_audit_cost` stays as
+    a reported metric.
+  - **Margin.** D25 counts a difference below 0.5 per task as no practical
+    difference. C1 becomes a non-inferiority test with this margin. It
+    holds if, at q = 0.32 and v = 0.08, the upper end of the C1
+    `beyond_audit_cost` interval is below +0.5 in every scenario.
+  - **H1 is supported** if that holds and C2 is below zero against a
+    qualifying B0 in at least one scenario (C2 unchanged from D43).
+  - **H1 is contradicted** if either:
+    - the lower end of C1 `beyond_audit_cost` is above +0.5 in some
+      scenario, so B1 costs significantly more than 0.5 per task beyond
+      its audit spend; or
+    - no C2 row with a qualifying B0 is below zero.
+
+    Otherwise H1 is reported as not supported, without a contradiction.
+  - The price setting stays q = 0.32, v = 0.08. D43's zero-margin
+    reading, with `non_audit_cost`, is reported as description.
+- **Status:** decided. Furkan, owner of H1, delegated the choice of H1's
+  and H2's tests on 2026-12-17, before the freeze. Recorded here for the
+  team.
+- **Why:**
+  - **Step charge.** C10 showed the effect (D42). An audit takes one of
+    the task's 40 steps, and in a task that times out that step would
+    otherwise be a failed execution. Without the charge, C1 credits B1
+    with up to 0.14 per task that comes from audits taking steps, not
+    from learning. "Beyond its audit spend" should exclude both the
+    audit's price and its step.
+  - **Margin.**
+    - The charge is an upper bound, so with a zero margin H1 would be
+      contradicted over differences of +0.05 per task. D25 and the
+      proposal call such differences small.
+    - A zero-margin "not significantly costlier" test also passes
+      whenever the interval is wide. The non-inferiority test needs
+      enough precision to show that the excess is small.
+    - H2's constant-reliability condition uses the same margin and the
+      same form (D46).
+  - **C2** uses total cost. The audit's step is a real consequence of
+    auditing there (`docs/baselines/README.md`, "Cost accounting"), so C2
+    is unchanged.
+- **Development check** (seeds 0-9, the D39 run). C1 at q = 0.32,
+  v = 0.08:
+
+  | Scenario | `non_audit_cost` | `beyond_audit_cost` |
+  |---|---|---|
+  | stationary 0.9 | +0.00 [+0.00, +0.00] | +0.00 [+0.00, +0.00] |
+  | stationary 0.7 | +0.08 [−0.14, +0.29] | +0.22 [−0.01, +0.44] |
+  | drop 0.9-0.7 | −0.02 [−0.05, +0.03] | +0.05 [+0.004, +0.10] |
+  | rise 0.7-0.9 | −0.07 [−0.25, +0.10] | −0.01 [−0.18, +0.16] |
+  | drop 0.9-0.6 | −0.02 [−0.08, +0.05] | +0.11 [+0.05, +0.19] |
+  | drift 0.9-0.6 | −0.04 [−0.14, +0.05] | +0.10 [+0.004, +0.20] |
+
+  - Every upper end of `beyond_audit_cost` is below +0.5 (largest +0.44,
+    stationary 0.7), so the C1 condition holds there.
+  - At q = 0.16 it fails: drift +0.47 [+0.23, +0.72], and the drop to 0.7
+    has its upper end at +0.54. So the price setting does not change.
+  - With 20 seeds the final intervals should be about 1/√2 as wide.
+- **Deviation from the proposal:** The proposal's H1 reads "not
+  significantly costlier than tuned B0 beyond its audit spend". This
+  decision adds the step charge and D25's margin. The report states the
+  deviation and also gives the proposal's reading.
+- **Evidence:** `experiments/final_evaluation.py` (`comparisons`,
+  `beyond_audit_cost`); `tests/test_final_evaluation.py`
+  (`test_c1_charges_audit_steps_of_timed_out_tasks`); D42, C10.
+
+## D46. H2's constant-reliability test is strict; the belief stays (2026-12-17)
+
+- **Decision (amends D43, H2):**
+  - **Constant reliability.** "Costs at most .5/task more" is tested as
+    non-inferiority. In both stationary scenarios at q = 0.16, the upper
+    end of C6's interval must be below +0.5. D43, following D25, asked
+    only that the lower end be below +0.5, and a wide interval passes
+    that.
+  - **After the change: unchanged.** C6 after the rise at q = 0.16 must
+    have an interval below zero. H2 is contradicted if C6 is above zero
+    after any of the four changes at q = 0.16.
+  - **No change to the beliefs or the analysis window.** Windowed B3 keeps
+    B2's tuned windowed belief, as the proposal states, and stationary B3
+    keeps the same prior without the window.
+- **Status:** decided. Furkan delegated the choice of H1's and H2's tests
+  on 2026-12-17, before the freeze. Recorded here for Alperen, owner of H2,
+  and the team.
+- **Why the test changed:** It now has the same form as H1's C1 condition
+  (D45). It is also closer to the proposal's "costs at most .5/task
+  more", which a strict test shows with confidence.
+- **Why nothing else changed.** The weak development result comes from
+  the data, not from a bug. Means over the tasks after the change, from
+  `controlled-d40`:
+
+  | q | Scenario | True ρ | Belief, windowed / stationary | Cost, windowed / stationary | Queries, windowed / stationary |
+  |---|---|---|---|---|---|
+  | 0.16 | rise 0.7-0.9 | 0.9 | 0.82 / 0.77 | 1.37 / 1.52 | 7.2 / 7.5 |
+  | 0.16 | drop 0.9-0.7 | 0.7 | 0.79 / 0.87 | 3.48 / 3.34 | 13.3 / 12.1 |
+  | 0.32 | drift 0.9-0.6 | 0.6 | 0.84 / 0.84 | 8.13 / 6.66 | 15.2 / 13.2 |
+
+  - **After the rise**, the windowed belief is closer to the truth, and
+    windowed B3 asks less and costs less.
+  - **After a drop**, the windowed belief is also closer to the truth. But
+    a lower assumed reliability makes the planner ask more, and at these
+    prices more questions do not repay their cost.
+  - **At q = 0.32** the prior (mean 0.9, strength 10) outweighs the
+    window's five or so audits, so the windowed belief hardly moves. Its
+    spread from task to task raises timeouts after the drift.
+  - **A faster-adapting belief** (strength 2) made C6 worse after both
+    drops (D41).
+  - **Changing the belief or the window** to improve C6 would tune H2's
+    own test on its development data and depart from the proposal.
+- **Development check** (seeds 0-9, `controlled-d40`, q = 0.16):
+  - after the rise, −0.15 [−0.29, −0.01];
+  - stationary upper ends +0.27 (0.7) and +0.25 (0.9), both below +0.5;
+  - no change scenario above zero.
+
+  With 20 seeds the rise's interval should be about ±0.10 instead of
+  ±0.14, so H2 can still miss its first condition. That is a risk of the
+  result, not of the test.
+- **Evidence:** `docs/final_evaluation/development/controlled-d40/`; D41,
+  C6.
