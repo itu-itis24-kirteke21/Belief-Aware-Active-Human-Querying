@@ -1,9 +1,9 @@
 # Kalan işler
 
-Son güncelleme: 10 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
+Son güncelleme: 17 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
 takvimdir. Bir maddeyi bitirince `[x]` yapın ve yanına commit'ini yazın.
 Bir karar aldıysanız onu [docs/DECISIONS.md](docs/DECISIONS.md)'ye de yazın.
-Sıradaki karar numarası **D38**. Maddeler kişinin baş harfiyle anılır:
+Sıradaki karar numarası **D45**. Maddeler kişinin baş harfiyle anılır:
 F0, Furkan'ın 0. maddesi; A1, Alperen'in 1. maddesi; I4, İbrahim'in 4.
 maddesi.
 
@@ -16,22 +16,33 @@ maddesi.
   - rollout prototipi ve development koşusu.
 
   Proposal da tamam (D31-D37).
+- **Bitti (17 Aralık).** B3 düzeltildi ve gate'i geçti (D39); yedek mod
+  devreye alınmadı. Ufuk ve prior testleri (D40), tam gridde doğrulama ve
+  CPU bütçesi (D41), timeout 5/20, C10 ve label gap (D42) tamam.
 - **Kalan.** Sırasıyla:
-  - B3'ün düzeltilmesi ve 13 Aralık gate'i;
-  - ayarların dondurulması (14-18 Aralık);
-  - final test (19-24 Aralık);
-  - analiz, rapor ve sunum (25-30 Aralık).
-- **Açık karar.** D35 (Beta belief yaklaşık posterior) ekip onayı bekliyor.
+  - **Ekip onayı:** D35 ve D39-D43 "agreed (pending team)". Dondurma
+    kaydının taslağı D44'te.
+  - Onaydan sonra push, dondurma ve final test.
+  - Analiz, rapor ve sunum. Rapor taslağı `report/Report.tex`'te.
+- **Açık kararlar.** D35, D39, D40, D41, D42, D43 ekip onayı bekliyor.
+  D44 (dondurma) onaylanmadan test seed'lerine dokunulmaz.
 
-> **Risk: B3, 13 Aralık gate'ini büyük olasılıkla kaçıracak.** Gate'i geçmek
-> için C8'in 0.5/görevin altına inmesi gerekiyor. Development koşusunda C8
-> ortalama +5.6/görev, en iyi hücrede bile +3.9; yani eşiğin yaklaşık 11
-> katı. Bu sayılar D36'dan önce ölçüldü. D36 yalnızca audit simülasyonunu
-> düzeltti, B3'ün zaman aşımı ve başarısız execute sorununa dokunmadı.
+> **Risk notu kapandı (17 Aralık).** Düzeltilmiş B3 gate'i rahat geçti: C8
+> ortalama −2.18/görev, en kötü hücrede +0.13 (D39). D40 ayarlarıyla da
+> ortalama −2.11, en kötü +0.16 (D41). Yedek mod kodda duruyor ama
+> kullanılmıyor.
 >
-> Gate kaçarsa proposal'daki yedek plan devreye girer, ama bu mod henüz
-> kodda yok. Bu yüzden yedek mod, İbrahim'in düzeltmeleriyle paralel olarak
-> şimdiden yazılıyor (Furkan, madde F0).
+> **Yeni risk: H2 zayıf.** Seçilen ayarda (q = 0.16, yükseliş) C6'nın
+> development aralığı sıfırın hemen altında bitiyor (−0.15 [−0.29, −0.01]).
+> q = 0.32'de drift sonrası C6 belirgin pozitif (+1.47). Ayrıntı D41 ve
+> D43'te.
+>
+> **Yeni açık soru: H1'in C1 testi.** Audit bir adım harcar. Zaman aşımına
+> giden görevlerde bu adım aksi halde 1 maliyetli başarısız execute olurdu.
+> `non_audit_cost` bunu B1 lehine sayıyor (q = 0.32'de yaklaşık 0.09/görev).
+> Bu adımlar başarısız execute sayılırsa, q = 0.32, v = 0.08'de C1 üç
+> senaryoda sıfırın üstüne çıkıyor. Dondurmadan önce ekip hangi sayımın
+> kullanılacağına karar vermeli (D43, "Caveat for the team").
 
 ## Herkesin uyacağı kurallar
 
@@ -78,7 +89,7 @@ hücre):
 C8 her hücrede plug-in kuralı lehine çıktı (ortalama +5.6/görev). Gate için
 bu farkın 0.5'in altına inmesi gerekiyor.
 
-- [ ] **1.** B3'ün hangi görevlerde zaman aşımına uğradığını ve neden
+- [x] **1.** (`b44ad65`, D39) B3'ün hangi görevlerde zaman aşımına uğradığını ve neden
   tekrar tekrar başarısız execute yaptığını incele. Development koşusunun
   `tasks.csv` dosyasını yeniden üret ya da `pilot_rollout` ile küçük bir
   development koşusu yap. Proposal'ın işaret ettiği üç yer:
@@ -86,17 +97,28 @@ bu farkın 0.5'in altına inmesi gerekiyor.
   - simülasyon erken bittiğinde kullanılan maliyet tahmini
     (`min(C_E, min_i C_i)`);
   - "her aktif çıktı doğru" başarı tahmini.
-- [ ] **2.** Düzeltmeleri `experiments/rollout.py`'de yap. Her düzeltme için
+
+  **Sonuç:** iki neden bulundu. Başarısız execute'tan sonra her simüle
+  gelecek görevi baştan çekiyordu, bu yüzden aynı çıktılarla tekrar
+  execute ediyordu. Sorgu kazançları eşit kalınca robotun emin olduğu
+  modüllere soruyordu. Zaman aşımı maliyeti ve kesme maliyeti suçlu
+  değildi. Ayrıntı `docs/rollout/README.md`, "Repair after the development
+  run (D39)".
+- [x] **2.** (`b44ad65`) Düzeltmeleri `experiments/rollout.py`'de yap. Her düzeltme için
   `tests/test_rollout.py`'ye bir test ekle.
 
   D36 (geçmiş cevaplar için ortak gizli doğru değer) development
   koşusundan sonra eklendi. B3'ün sayıları bu yüzden yeniden ölçülmeli.
-- [ ] **3.** **Gate'i ölç (13 Aralık).** Development seed'lerinde, 10
+- [x] **3.** (`d13f71d`, D39; D40 ayarlarıyla yeniden: D41) **Gate'i ölç (13 Aralık).** Development seed'lerinde, 10
   modülde, sabit takvimli B3 ile B2'yi kontrollü koşuda karşılaştır (C8).
   Örnek komut:
   `PYTHONPATH=src python -m experiments.pilot_rollout --contrasts --nodes 10 --failures 3`.
   Kullandığın ayarları ve sonucu D39 olarak yaz (D38 yedek modun kodu).
-- [ ] **4.** Gate'i geçemezse **fallback** uygulanır (proposal, Section 7):
+
+  **Sonuç:** pilot yerine final sürücüsünün `--development` modu kullanıldı
+  (tam grid, seed 0-9). C8 ortalama −2.18/görev, en kötü hücre +0.13:
+  gate geçildi.
+- [x] **4.** (`d13f71d`, D39: yedek mod devreye alınmadı) Gate'i geçemezse **fallback** uygulanır (proposal, Section 7):
   - planlayıcı yalnızca "şimdi audit al ya da alma" kararını verir;
   - sorguları ve execute'u gerçek görevde de simülasyonda da plug-in kuralı
     seçer;
@@ -107,19 +129,28 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
   Seçmek için: `final_evaluation.py --fallback`,
   `pilot_rollout.py --audit-only`.
-- [ ] **5.** `docs/rollout/README.md`'yi yeni davranışa göre güncelle.
+- [x] **5.** (`d13f71d`, `4ed610f`) `docs/rollout/README.md`'yi yeni davranışa göre güncelle.
 
 ### 14-18 Aralık: ufuk, prior ve süre (Alperen ile)
 
-- [ ] **6.** 10 modüllü benchmark'ta, development seed'lerinde, ufku (1, 2
+- [x] **6.** (`1f7e82f`, `b9ed8b9`, D40) 10 modüllü benchmark'ta, development seed'lerinde, ufku (1, 2
   ve 4 görev) ve prior gücünü (2 ve 10) dene. Pilotlarda C7'nin işareti
   bunlara göre değişiyordu (−2.27 ile +2.75 arası). Seçilen değerleri
   `RolloutSettings` varsayılanlarına yaz ve kaydet.
-- [ ] **7.** Düzeltilmiş B3'ün görev başına CPU süresini yeniden ölç. Tahmin
+
+  **Sonuç:** ufuk 1 görev. C7 kollarında prior gücü 2; kontrollü
+  varyantlar B2'nin belief'ini kullanır. Ufuk 4 / güç 10 koşulmadı
+  (gerekçe D40'ta). Ekip onayı bekliyor; özellikle seçim kuralı (D40,
+  "Caveats").
+- [x] **7.** (`11cf718`, D41) Düzeltilmiş B3'ün görev başına CPU süresini yeniden ölç. Tahmin
   42 CPU-saatinden belirgin şekilde farklıysa
   `docs/final_evaluation/README.md`'deki hesap tablosunu güncelle.
   Bütçe aşılıyorsa sırasıyla örnek sayısını, aday sorgu sayısını ve görev
   başına simüle edilen karar sayısını azalt.
+
+  **Sonuç:** yaklaşık 37 CPU-saat ve tuning için 3 CPU-saat, toplam 40;
+  ölçüm 15 süreç / 8 çekirdekte yapıldı. Bütçe aşılmıyor, kesinti
+  gerekmedi. `docs/final_evaluation/README.md`'deki tablo güncellendi.
 
 ### Final testten sonra: H3 analizi
 
@@ -139,24 +170,38 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ### 7-13 Aralık
 
-- [ ] **1.** **Timeout duyarlılığı.** Development seed'lerinde, timeout
+- [x] **1.** (`b44ad65` seçenek, `11cf718` D42 sonuç) **Timeout duyarlılığı.** Development seed'lerinde, timeout
   cezası 5 ve 20 iken (şu an 10) B0-B2'yi koş. Bunun için protokolün
   `StreamSettings.timeout_penalty` alanını bir komut satırı seçeneği
   olarak aç. Sonuçların değişip değişmediğini kaydet. Furkan destek olur.
-- [ ] **2.** **C10 kontrolü.** C1 ve C4'ü Workload-Aware kuralıyla
+
+  **Sonuç:** kararlar değişmiyor; B0-B2 fiyat kullanmıyor. Tuning λ=20'de
+  aynı. λ=5'te yalnızca q=0.16'da B2 penceresi 5'ten 20'ye çıkıyor. Hiçbir
+  karşılaştırmanın işareti dönmüyor (D42).
+- [x] **2.** (`11cf718`, D42) **C10 kontrolü.** C1 ve C4'ü Workload-Aware kuralıyla
   (`StreamSettings.rule = "balanced-2"`), development seed'lerinde koş.
   Final sürücüsü bu kontrolü kapsamıyor; ayrı bir koşu gerekiyor.
 
+  **Sonuç:** `--rule balanced-2` ile koşuldu. Workload-Aware kuralı
+  yaklaşık 10 kat yavaş olduğu için iki fiyat ayarında (v=0.08) ve seed
+  0-9'da. Bu kuralda hiçbir karar güvenilirliğe bağlı değil: bütün
+  yöntemler her başarısız modülü bir kez soruyor, yanlış cevabı hiç
+  düzeltmiyor. C4/C5 tam 0. C1 −1.05 çıkıyor, ama yalnızca audit'ler
+  zaman aşımına giden görevlerde başarısız execute'ların yerine adım
+  harcadığı için. Ayrıntı D42'de; bu etkinin H1'e yansıması D43'te.
+
 ### 14-18 Aralık: dondurma
 
-- [ ] **3.** Development sonuçlarına bakarak her hipotez için kriterin
+- [ ] **3.** (öneri D43'te, `11cf718`; ekip onayı bekliyor) Development sonuçlarına bakarak her hipotez için kriterin
   uygulanacağı fiyat ayarını (q, v) seç ve gerekçesiyle DECISIONS'a yaz.
   Ekip onaylamadan dondurma yapılmaz.
 - [ ] **4.** **Dondur.** Ayarları, commit'i ve seed'leri tek bir D kaydında
-  topla. Kontrol listesi:
-  - [ ] Tüm testler geçiyor.
-  - [ ] B3 ve fallback kararları "decided".
-  - [ ] `PYTHONPATH=src python -m experiments.final_evaluation --smoke --workers 2 --output <boş-klasör>`
+  topla. Taslak kayıt D44'te (`11cf718`); ekip onayı bekliyor. Kontrol listesi:
+  - [x] Tüm testler geçiyor: 105 testin 104'ü geçiyor.
+    `test_modular_policy` bu makinede SCIP olmadığı için çalışmıyor; CI
+    SCIP'i kuruyor.
+  - [ ] B3 ve fallback kararları "decided" (D39-D41 ekip onayı bekliyor).
+  - [x] `PYTHONPATH=src python -m experiments.final_evaluation --smoke --workers 2 --output <boş-klasör>`
     hatasız bitiyor.
   - [ ] Çalışma dizini temiz ve HEAD push edilmiş. Sürücü `--final`'da
     zaten bunu kontrol eder.
@@ -165,8 +210,10 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 - [ ] **5.** Dondurulmuş commit'te final koşuyu başlat:
   `PYTHONPATH=src python -m experiments.final_evaluation --final --workers 8 --output experiments/results/final-step05`.
-  - Süre yaklaşık 42 CPU-saat, yani 8 işçiyle 5-6 saat. Makinenin bu süre
-    boyunca açık kalacağından emin ol.
+  - Süre yaklaşık 40 CPU-saat, yani 8 işçiyle 4-5 saat (D41). Makinenin bu
+    süre boyunca açık kalacağından emin ol.
+  - Koşuyu terminalden bağımsız başlat (örneğin `nohup`). Development
+    koşularından biri, başlatan aracın süre sınırı yüzünden yarıda kaldı.
   - Sürücü yarıda kalan koşuyu devam ettiremez. Koşu yarıda kalırsa
     `tasks.csv`'ye bakmadan aynı commit'le yeni bir klasörde baştan başlat
     ve durumu DECISIONS'a yaz.
@@ -181,7 +228,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
   C4/C5 plug-in kontrolleridir, C10 ise ek kontroldür. Yol haritası
   toparlanma süresini de istiyor. Bu isteğe bağlı bir ek analiz olur ve
   `tasks.csv`'den hesaplanabilir.
-- [ ] **8.** Raporun istatistik ve yöntem karşılaştırması bölümlerini yaz:
+- [ ] **8.** (taslak `report/Report.tex`, `227430e`, "Experimental Design and Statistics"; Alperen gözden geçirir) Raporun istatistik ve yöntem karşılaştırması bölümlerini yaz:
   bootstrap, eşleştirme, end-to-end ile kontrollü koşu farkı.
 
 ---
@@ -190,7 +237,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ### 7-13 Aralık
 
-- [ ] **0.** **Yedek modu şimdiden yaz (en acil iş, 13 Aralık'tan önce).**
+- [x] **0.** (`4412a10`, D38) **Yedek modu şimdiden yaz (en acil iş, 13 Aralık'tan önce).**
   B3'ün gate'i kaçırması muhtemel (yukarıdaki risk notu). Mod hazır
   olursa 13 Aralık'ta sıfırdan başlanmaz; gate geçilirse kullanılmaz ve
   zararı olmaz. İbrahim gözden geçirir.
@@ -212,7 +259,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
     - aynı durum ve aynı belief'te sorgu/execute kararları B2'ninkiyle
       aynı.
   - [x] Ekip onayı (D38).
-- [ ] **1.** **Label gap raporu.** Proposal label gap'i her ayarda
+- [x] **1.** (`b44ad65`, D42) **Label gap raporu.** Proposal label gap'i her ayarda
   raporlayacağını söylüyor. `protocol.label_selection` mevcut ama final
   sürücüsü onu çağırmıyor. Sürücüye ekle:
   - her yöntem, senaryo ve güvenilirlik seviyesi için
@@ -220,9 +267,9 @@ bu farkın 0.5'in altına inmesi gerekiyor.
   - bir test.
 
   Aynı raporu development verisinde de üret.
-- [ ] **2.** Alperen'e timeout duyarlılığında destek ol (madde A1).
-- [ ] **3.** D35 için ekip onayını al ve "decided" yap.
-- [ ] **4.** (İsteğe bağlı) CI:
+- [x] **2.** (`11cf718`, D42) Alperen'e timeout duyarlılığında destek ol (madde A1).
+- [ ] **3.** D35 için ekip onayını al ve "decided" yap. (Hâlâ bekliyor; D39-D43 ile birlikte sorulmalı.)
+- [ ] **4.** (İsteğe bağlı; mypy ve pylint `fb3947d`'de bitti, kalan iki madde kimlik bilgisi ve ekip kararı istiyor) CI:
   - `gh auth login`;
   - `experiments/final_evaluation.py`'deki 2 mypy hatasını ve kendi
     dosyalarımızdaki pylint uyarılarını düzelt;
@@ -230,7 +277,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
 ### 14-18 Aralık
 
-- [ ] **5.** Dondurma kaydını gözden geçir. Sızıntı testlerinin
+- [ ] **5.** (Sızıntı testleri `b9ed8b9`'da geçiyor; kayıt onaylanınca son kontrol) Dondurma kaydını gözden geçir. Sızıntı testlerinin
   (`tests/test_task_stream.py`, V8/V9) dondurulan commit'te geçtiğini
   doğrula.
 
@@ -244,7 +291,7 @@ bu farkın 0.5'in altına inmesi gerekiyor.
 
   C3 en iyi B0 ve oracle ile karşılaştırmadır. Başarı ve sorgu sayısını da
   raporla.
-- [ ] **7.** Raporun giriş, ilgili çalışmalar, yöntem ve reprodüksiyon
+- [x] **7.** (`227430e`, `report/Report.tex` taslak) Raporun giriş, ilgili çalışmalar, yöntem ve reprodüksiyon
   bölümlerini proposal'dan uyarlayarak yaz.
 
 ---
