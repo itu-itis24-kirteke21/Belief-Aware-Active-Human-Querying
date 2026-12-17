@@ -369,19 +369,32 @@ CONTRASTS: tuple[tuple[str, str, str, str, bool], ...] = (
 )
 
 
+POOLED = "pooled"
+
+
 def comparisons(data: pd.DataFrame, smoke: bool) -> list[dict[str, Any]]:
     """Paired contrasts between the methods that ran.
+
+    Each contrast is computed per scenario. Contrasts over all tasks also
+    get a row with scenario "pooled": each master seed's mean over every
+    task of the six scenarios, which is the mean of its scenario means
+    (D43). Contrasts restricted to the tasks after a change have no pooled
+    row.
 
     In the fallback only B3-audit-only runs, so C7 compares it with B2 and
     C6, C8 and C9 are not evaluated (D37, D38).
     """
+    keys = ["q", "v", "scenario", "run"]
+    groups = [*data.groupby(keys), *data.assign(scenario=POOLED).groupby(keys)]
     output = []
-    for (q, v, scenario, run), group in data.groupby(["q", "v", "scenario", "run"]):
+    for (q, v, scenario, run), group in groups:
         present = set(group["method"])
+        name = str(scenario)
         for label, protocol, left, right, after in CONTRASTS:
             if protocol != run or not {left, right} <= present:
                 continue
-            name = str(scenario)
+            if after and name == POOLED:
+                continue
             begin = 3 if smoke else (40 if name.startswith("drift") else 30)
             tasks = (
                 range(begin, int(group["task"].max()) + 1)

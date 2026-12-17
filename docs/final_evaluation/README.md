@@ -39,6 +39,13 @@ then writes `comparisons.csv`, `summary.csv` and `labels.csv`. The small smoke
 run uses only development data; the hypothesis tests need completed held-out
 outputs.
 
+`comparisons.csv` has one row per contrast, price setting, scenario and
+metric. Contrasts over all tasks (C1–C3 and C7–C9) also get a row with
+scenario `pooled`. That row pairs each master seed's mean over every task
+of the six scenarios, which is the mean of its six scenario means, with the
+same cluster bootstrap. C4–C6 use only the tasks after a change, so they
+have no pooled row (D43).
+
 **Label gap (TASKS.md, F1).** `label_counts.csv` has, per run, method, master
 seed and reliability level, the number of answers, how many were right, how
 many were audited and how many of those were right (`protocol.label_selection`).

@@ -137,3 +137,39 @@ def test_label_counts_match_each_runs_audits() -> None:
     assert audits["B1"] > 0
     assert audited.tolist() == audits.tolist()
     assert set(counts["reliability"]) <= set(scenario.schedule)
+
+
+def test_pooled_contrast_averages_each_seeds_scenarios() -> None:
+    """The pooled row pairs each seed's mean over all scenarios; contrasts
+    restricted to the tasks after a change get no pooled row."""
+    rows = []
+    for seed, (a, b) in enumerate([((1.0, 3.0), (0.0, 0.0)), ((2.0, 6.0), (1.0, 1.0))]):
+        for scenario, left, right in zip(("rise 0.7-0.9", "stationary 0.9"), a, b):
+            for task in range(4):
+                for run, method, cost in (
+                    ("end-to-end", "B3-adaptive", left),
+                    ("end-to-end", "B3-fixed", right),
+                    ("controlled", "B3-windowed", left),
+                    ("controlled", "B3-stationary", right),
+                ):
+                    rows.append(
+                        {
+                            "q": 0.32,
+                            "v": 0.32,
+                            "scenario": scenario,
+                            "run": run,
+                            "method": method,
+                            "master_seed": seed,
+                            "task": task,
+                            "cost": cost,
+                            "success": 1.0,
+                        }
+                    )
+    output = pd.DataFrame(final_evaluation.comparisons(pd.DataFrame(rows), True))
+    pooled = output[output["scenario"] == final_evaluation.POOLED]
+    assert set(pooled["contrast"]) == {"C7"}
+    row = pooled[pooled["metric"] == "cost"].iloc[0]
+    # Seed 0: (1 + 3) / 2 - 0 = 2; seed 1: (2 + 6) / 2 - 1 = 3.
+    assert row["mean_diff"] == pytest.approx(2.5)
+    per_scenario = output[output["scenario"] != final_evaluation.POOLED]
+    assert set(per_scenario["contrast"]) == {"C6", "C7"}
