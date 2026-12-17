@@ -881,3 +881,68 @@ settles the driver change that D31 left open.
 - **Evidence:** `docs/final_evaluation/development/main-b3repair/`
   (manifest, comparisons, summary, labels); `tests/test_rollout.py`, the
   D39 tests; `docs/rollout/README.md`.
+
+## D40. B3's horizon is one task and its prior strength 2 (2026-12-17)
+
+- **Decision (TASKS.md, I6):** `RolloutSettings.tasks` is now 1 (it was
+  2). B3's prior strength is now 2 (`B3_PRIOR_STRENGTH` in
+  `experiments/final_evaluation.py`); before, B3 took B2's tuned strength,
+  10. B3 keeps B2's tuned prior mean and window. Samples (16), simulated
+  decisions per task (8) and query candidates (3) are unchanged. All five
+  B3 arms use these settings.
+- **How it was chosen:** We set the rule before the runs: take the
+  setting with the lowest end-to-end cost of B3 with adaptive audits, the
+  method as it would be used, and break ties by CPU.
+
+  The fixed arm is the C7 ablation of that method, so it shares the
+  setting, as B0-B2 share their tuned settings with their own variants.
+
+  Data: development seeds 0-4 of the test split, q = 0.16,
+  v ∈ {0.08, 0.32}, all six scenarios, horizon {1, 2, 4} × prior strength
+  {2, 10}. Horizon 2 with strength 10 comes from the D39 run, same seeds.
+  Cost per task, mean over the six scenarios:
+
+  | Horizon, strength | Adaptive v=.08 | Adaptive v=.32 | Fixed v=.08 | Fixed v=.32 | C7 v=.08 | C7 v=.32 | Adaptive s/task |
+  |---|---|---|---|---|---|---|---|
+  | 1, 2 | **3.02** | **2.85** | 3.05 | 3.29 | −0.04 [−0.12, +0.05] | **−0.44 [−0.53, −0.36]** | 1.0-1.3 |
+  | 1, 10 | 3.16 | 3.15 | 2.84 | 3.07 | +0.32 [+0.16, +0.48] | +0.07 [−0.10, +0.29] | 1.1-1.3 |
+  | 2, 2 | 3.14 | 3.06 | 2.89 | 3.11 | +0.25 [+0.00, +0.50] | −0.05 [−0.29, +0.12] | 2.2-2.7 |
+  | 2, 10 (D39) | 3.05 | 3.10 | 2.88 | 3.11 | +0.17 [+0.07, +0.26] | −0.01 [−0.25, +0.18] | 2.3-2.6 |
+  | 4, 2 | 3.21 | 3.10 | 3.01 | 3.22 | +0.20 [−0.04, +0.41] | −0.12 [−0.29, +0.06] | 4.2-5.2 |
+
+  C7 is pooled over the six scenarios (D43), with 95% cluster-bootstrap
+  intervals over the 5 seeds. The CPU times were measured with 15 processes
+  on 8 cores.
+  - Horizon 1 with strength 2 is cheapest for adaptive B3 at both audit
+    prices.
+  - Fixed-schedule B3 is costlier there (3.05 and 3.29) than at strength 10,
+    so the mean over both arms is about the same for every setting
+    (3.03-3.10).
+  - Fixed-schedule B3 stays far below B2 in every setting (−1.72 to −1.93
+    per task, end to end).
+  - Horizon 4 with strength 10 was not run. Strength 10 was the worse
+    strength for adaptive B3 at horizon 1 and no better at horizon 2.
+    Horizon 4 was no cheaper than horizon 1 at strength 2, and it needs
+    about four times the CPU (I7).
+- **Status:** agreed (pending team). Furkan, 2026-12-17. İbrahim, owner of
+  the planner and H3, and Alperen, who shares I6, are to confirm.
+- **Why:** The pilots showed C7's sign depending on the horizon and the
+  prior strength (−2.27 to +2.75). These tests settle both on the 10-module
+  benchmark, as the proposal planned for December 14-18.
+- **Caveats for the team:**
+  - With strength 2, B3's belief no longer equals B2's (strength 10).
+    C8 then compares planning together with a weaker prior. The effect of
+    the strength on fixed-schedule B3 is about +0.2 per task, small next to
+    C8's −2.
+  - The rule favors the adaptive arm because it is the full method. A rule
+    that weighs both arms equally gives a tie between all settings. A tie
+    broken by CPU and by keeping B2's belief gives horizon 1 with strength
+    10, where C7 is positive at q = 0.16. The team should choose between the
+    two rules before the freeze.
+  - The settings were chosen at q = 0.16 only. The validation run below
+    covers the full grid.
+- **Validation:** A full-grid development run with the new defaults
+  (seeds 0-9) checks the gate, C6-C9 and the CPU budget again; see D41.
+- **Evidence:** `docs/final_evaluation/development/sweep-*/`;
+  `experiments/rollout.py` (`RolloutSettings`);
+  `experiments/final_evaluation.py` (`B3_PRIOR_STRENGTH`).

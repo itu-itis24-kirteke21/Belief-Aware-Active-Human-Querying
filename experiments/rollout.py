@@ -29,10 +29,14 @@ _REDRAWS = 64
 @dataclass(frozen=True)
 class RolloutSettings:
     """Budgets of the rollout: samples, horizon in tasks, simulated decisions
-    per task, query candidates, and how reliability enters (sampled or mean)."""
+    per task, query candidates, and how reliability enters (sampled or mean).
+
+    The horizon is the current task only (D40): on development seeds a
+    one-task horizon cost no more than two or four tasks, at half the CPU of
+    two."""
 
     samples: int = 16
-    tasks: int = 2
+    tasks: int = 1
     steps_per_task: int = 8
     query_candidates: int = 3
     belief_mode: Literal["sample", "mean"] = "sample"

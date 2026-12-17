@@ -71,6 +71,8 @@ FULL_ARMS = ("adaptive", "fixed", "windowed", "stationary", "mean")
 FALLBACK_ARMS = ("audit-only",)
 ARMS = FULL_ARMS + FALLBACK_ARMS
 RULES = ("conservative", "balanced-2")
+# B3's prior strength (D40). Its prior mean and window are B2's tuned ones.
+B3_PRIOR_STRENGTH = 2.0
 
 
 def _git(*args: str) -> str:
@@ -290,9 +292,9 @@ def evaluate(
     ]
     for method in methods:
         run(method)
-    # B3 uses B2's tuned windowed belief unless a development run sets
-    # another prior strength.
-    strength = config.b3_strength or frozen.strength
+    # B3 uses B2's tuned prior mean and window with prior strength 2 (D40),
+    # unless a development run sets another strength.
+    strength = config.b3_strength or B3_PRIOR_STRENGTH
     b3_stationary = BetaBelief.from_mean(frozen.prior_mean, strength)
     b3_windowed = replace(b3_stationary, window=frozen.window)
     plan_seed = 406_000_000 + split * 1_000_000 + scenario.index * 1000 + seed
@@ -533,13 +535,13 @@ def parse(argv: Sequence[str] | None = None) -> Namespace:
         help="B3 arms to run (none: B0-B2 only).",
     )
     development.add_argument(
-        "--rollout-tasks", type=int, help="Rollout horizon in tasks (default 2)."
+        "--rollout-tasks", type=int, help="Rollout horizon in tasks (default 1)."
     )
     development.add_argument(
         "--rollout-samples", type=int, help="Samples per decision (default 16)."
     )
     development.add_argument(
-        "--b3-prior-strength", type=float, help="B3's prior strength (default B2's)."
+        "--b3-prior-strength", type=float, help="B3's prior strength (default 2)."
     )
     development.add_argument(
         "--choices-from",
@@ -658,7 +660,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "settings": [asdict(settings_for(r, config)) for r in regimes],
                     "scenarios": [asdict(s) for s in scenarios],
                     "rollout": asdict(config.rollout),
-                    "b3_prior_strength": config.b3_strength,
+                    "b3_prior_strength": config.b3_strength or B3_PRIOR_STRENGTH,
                     "choices_from": (
                         str(args.choices_from) if args.choices_from else None
                     ),
