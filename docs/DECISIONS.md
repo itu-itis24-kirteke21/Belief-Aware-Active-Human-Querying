@@ -1527,3 +1527,48 @@ settles the driver change that D31 left open.
 - **Status:** decided. Recorded by Furkan, 2026-12-17, under the authority
   the team gave for the remaining work; the team rehearses with it.
 - **Evidence:** `demo/`, `tests/test_demo_trace.py`.
+
+## D49. Report and slide corrections after the review of 2026-12-25 (2026-12-25)
+
+- **Decision:** The team received a review of the final report on
+  2026-12-25. Its four points were checked against the repository and the
+  final run, and all four hold:
+  1. **H1 in the abstract.** "In every scenario" held only in H1's setting
+     (q = 0.32, v = 0.08), but the sentence spoke of all 480 streams. In the
+     other settings H1's conditions fail in several scenarios. At q = 0.16,
+     B1 beats no qualifying B0 significantly in four scenarios (v = 0.08)
+     and in all six (v = 0.32), and C1's upper end under drift is +0.63. At
+     q = v = 0.32, the rise has no significant C2. The abstract now says
+     that each hypothesis was tested in one of the four settings.
+  2. **Horizon.** The B3 section said the reference policy buys the
+     fixed-schedule audit at the next task's start. With the one-task
+     horizon (D40), no simulated future reaches the next task:
+     `future_count` is 0 in `experiments/rollout.py`. The sentence now says
+     that the reference policy never audits. The section adds that the
+     proposal planned two tasks, and that the planner does not count an
+     audit's value for later tasks. In the abstract and the introduction,
+     "later decisions" became "the rest of the task".
+  3. **B3's lead is not evidence for auditing.** C8 and B3's lead over
+     every baseline come from failed executions and timeouts, not from
+     audits:
+     - C8 (controlled, same audits), at q = 0.16 and 0.32: questions +0.21
+       and +0.32, failed executions −1.62 and −2.13, timeouts −0.52 and
+       −0.51.
+     - End to end, at q = v = 0.32 against tuned B0: −2.07 in total, made
+       of failed executions −2.19, timeouts −0.45, questions +0.37 and
+       audits +0.20.
+
+     The abstract, the C8 paragraph and the conclusion now say so. Only C7,
+     where both arms use failed executions as evidence, isolates auditing.
+  4. **Individual contributions.** The report named only an owner per
+     hypothesis. `report/contributions_draft.md` drafts a section from
+     TASKS.md, this log, the git history and the slide notes. Each member
+     corrects their own part before the section goes into the report.
+- **Slides:** the overview, contrasts, lessons and conclusion slides changed
+  in the same way: H1's setting, the cause of B3's lead, and "the rest of
+  the task".
+- **Status:** agreed (pending team). Furkan, 2026-12-25. The contributions
+  section waits for each member's correction.
+- **Evidence:** `report/Report.tex` and `report/Report.pdf` (11 pages),
+  `report/contributions_draft.md`, `docs/final_evaluation/final/tasks.csv.gz`
+  and `comparisons.csv`.

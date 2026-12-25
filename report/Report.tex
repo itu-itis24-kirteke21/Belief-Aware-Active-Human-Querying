@@ -42,13 +42,16 @@ unknown and may change, and every action has a price. We compare three ways
 of handling the reliability in the modular recovery framework of Banerjee et
 al.: a fixed assumed value (B0), a value learned from audits (B1, and B2 with
 a recency window), and a belief-aware rollout planner (B3) that values an
-audit by its effect on later decisions. In 480 paired test streams,
-learning the reliability beat a plausible wrong fixed value in every scenario
-and never cost more than a well-tuned one beyond a small margin (H1
+audit by its effect on the rest of the task. We ran 480 paired test streams
+in four price settings and tested each hypothesis in one of them. In H1's
+setting, learning the reliability beat a plausible wrong fixed value in every
+scenario and never cost more than a well-tuned one beyond a small margin (H1
 supported). Weighting recent audits tracked changes faster but raised the
 cost after a drop (H2 contradicted). Letting the planner choose when to audit
-saved .23 per task when audits were expensive (H3 supported), and the
-planner cost about a third less than every baseline.
+saved .23 per task when audits were expensive (H3 supported). The planner
+also cost about a third less than every baseline, mainly because it treats a
+failed execution as evidence and the baselines do not; that saving is not
+evidence for auditing.
 \end{abstract}
 
 \section{Introduction}
@@ -65,7 +68,7 @@ Checking the old grasp suggestion can still tell the robot how much to trust
 future advice. We call this paid check an \emph{audit}.
 
 Our contribution is a planner for modular robots that values an audit by its
-effect on later decisions (Section~\ref{sec:b3}), a simulator in which the
+effect on the rest of the task (Section~\ref{sec:b3}), a simulator in which the
 person's reliability is hidden, may change between tasks and is learned only
 from audits (Section~\ref{sec:method}), and a preregistered paired evaluation
 against fixed and learned reliability baselines (Section~\ref{sec:design}).
@@ -209,7 +212,11 @@ $c(s,a,o_n)$ $a$'s own cost (its price, plus 1 if an execution fails), $\tau$
 the belief update (audit results only), and $\hat V^{\mathrm{ref}}_H$ the
 reference policy's cost over horizon $H$. All candidate actions of a sample
 share its draws (common random numbers). We use $N=16$, a horizon $H$ of the
-current task and at most eight simulated decisions per task. The belief has
+current task and at most eight simulated decisions per task. The proposal
+planned the current and the next task; the development tests chose one
+(Section~\ref{sec:development}). An audit's value is therefore its effect on
+the rest of the task: what it teaches about later tasks reaches them through
+the belief, but the planner does not count it. The belief has
 B2's tuned prior mean and window; the end-to-end arms (C7) use prior strength
 2, and the controlled variants B2's tuned belief unchanged. All were chosen on
 development streams (Section~\ref{sec:development}).
@@ -243,9 +250,9 @@ C_i=q_i+L\bigl(1-\hat P\,r_i/c_i\bigr),\qquad
 r_i=\begin{cases}\hat\rho & \text{if module } i \text{ has no answer at its inputs,}\\
 \max(c_i,\hat\rho) & \text{otherwise,}\end{cases}
 \]
-takes the cheapest action (equal costs go to the less confident module), and
-buys the fixed-schedule audit at the next task's start, so that a query now
-can be audited later. A first answer replaces the robot's output, so asking
+takes the cheapest action (equal costs go to the less confident module). It
+never audits: the only audit it would buy, the fixed-schedule audit at the
+next task's start, lies beyond the one-task horizon. A first answer replaces the robot's output, so asking
 about a module the robot is sure of lowers $\hat P$. If executing at the
 current outputs already failed, $C_{\Execute}=L$ and the confidences are those
 given the failure, $c_i'=(c_i-\hat P)/(1-\hat P)$: modules the robot is sure
@@ -561,7 +568,16 @@ bought about 2.5 audits per task and each took a step.
 
 Secondary contrasts: with the same audit history, B3 cost 1.93 [1.76, 2.08]
 and 2.32 [2.20, 2.44] less per task than B2 at $q=.16$ and .32 (C8), below
-zero in 10 of 12 cells, with five points higher success. Sampling the
+zero in 10 of 12 cells, with five points higher success. This gap is not
+evidence for auditing: both read the same audits, and B3 paid more for
+questions ($+0.21$ and $+0.32$) but saved on failed executions ($-1.62$ and
+$-2.13$) and timeouts ($-0.52$ and $-0.51$), because it treats a failed
+execution as evidence (Section~\ref{sec:b3}) and the plug-in rule does not.
+The same holds for B3's lead over every baseline end to end: at $q=v=.32$ it
+cost 2.07 less than tuned B0, with 2.19 less for failed executions and 0.45
+less for timeouts, but 0.37 more for questions and 0.20 more for audits. Only
+C7, where both arms use failed executions this way, isolates auditing.
+Sampling the
 reliability from the belief instead of using its mean (C9) changed little
 ($-0.04$ and $-0.07$, below zero in 2 of 12 cells). B3 needs about 1\,s of
 CPU per task against .04\,s for the baselines.
@@ -607,10 +623,11 @@ to audit did not bias the belief.
 Learning a person's reliability from audits protected a modular robot against
 a wrong fixed value (H1), but weighting recent audits did not help: after a
 drop the better estimate made the planner ask more and fail more often (H2).
-A planner that values an audit by its effect on later decisions spent less
-than a fixed schedule when audits were expensive (H3) and more when they were
-cheap. By using failed executions as evidence, it cost about a third less
-than every baseline. The largest remaining cost is the query loop at low
+A planner that values an audit by its effect on the rest of the task spent
+less than a fixed schedule when audits were expensive (H3) and more when they
+were cheap. By using failed executions as evidence, which the baselines do
+not, it cost about a third less than every baseline; that saving comes from
+fewer failed executions and timeouts, not from audits. The largest remaining cost is the query loop at low
 reliability; a stopping rule that weighs the price of the next question
 against the steps left is the natural next step.
 

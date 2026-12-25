@@ -1,9 +1,9 @@
 # Kalan işler
 
-Son güncelleme: 17 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
+Son güncelleme: 25 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
 takvimdir. Bir maddeyi bitirince `[x]` yapın ve yanına commit'ini yazın.
 Bir karar aldıysanız onu [docs/DECISIONS.md](docs/DECISIONS.md)'ye de yazın.
-Sıradaki karar numarası **D49**. Maddeler kişinin baş harfiyle anılır:
+Sıradaki karar numarası **D50**. Maddeler kişinin baş harfiyle anılır:
 F0, Furkan'ın 0. maddesi; A1, Alperen'in 1. maddesi; I4, İbrahim'in 4.
 maddesi.
 
@@ -351,6 +351,13 @@ bu farkın 0.5'in altına inmesi gerekiyor.
     - senaryo ve fiyat ayarı başına maliyet/görev;
     - C1-C9 farklarının aralıklarıyla birlikte tek bir grafikte gösterimi.
   - Bir kişi bütün metni tek dil ve stil için okur.
+- [ ] (D49) 25 Aralık'taki değerlendirmeye göre düzeltmeler. H1'in abstract'taki
+  kapsamı, ufuk cümlesi ve B3'ün üstünlüğünün nedeni raporda ve slaytlarda
+  düzeltildi. Kalan iş bireysel katkılar bölümü:
+  - [ ] Herkes `report/contributions_draft.md`'deki kendi paragrafını düzeltir
+    ve sorularını cevaplar.
+  - [ ] Üç onaydan sonra bölüm rapora girer, PDF yeniden derlenir ve D49
+    "decided" olur.
 - Sunum. Herkes kendi bölümünü sunar ama bütün tasarımı anlatabilmelidir.
   - [x] Slaytlar: 20 ana ve 3 yedek slayt, Claude artifact'i (Furkan
     paylaşır). Konuşmacı notları kimin sunacağını yazar.
