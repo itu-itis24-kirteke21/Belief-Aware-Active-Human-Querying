@@ -1561,14 +1561,31 @@ settles the driver change that D31 left open.
      The abstract, the C8 paragraph and the conclusion now say so. Only C7,
      where both arms use failed executions as evidence, isolates auditing.
   4. **Individual contributions.** The report named only an owner per
-     hypothesis. `report/contributions_draft.md` drafts a section from
-     TASKS.md, this log, the git history and the slide notes. Each member
-     corrects their own part before the section goes into the report.
+     hypothesis. A new section, "Individual Contributions", before
+     Reproducibility, gives each member's items as TASKS.md lists them,
+     says that most commits after 5 December were made from Furkan's
+     account, and names who presents which slides. The team confirmed the
+     division of work in TASKS.md on 2026-12-25. The draft it came from
+     (`report/contributions_draft.md`, commit `a6d5f3c`) was removed.
+  5. **Timeout penalties 5 and 20 for B3.** A second note listed where the
+     report did less than the proposal promised. The one-task horizon and
+     the horizon and prior tests on 5 seeds and one query price were
+     already stated. The penalties 5 and 20 were run for B0-B2 only (D42),
+     and the report did not say that B3 was not run. B3 weighs the penalty
+     when it plans (`timeout_penalty` in `experiments/rollout.py`), so its
+     decisions would change. The report now says that B3's results, H2 and
+     H3 included, hold for a penalty of 10 only.
+  6. **Signals the belief ignores.** The report said that no method uses
+     unaudited answers, agreement with robot outputs or task outcomes. B3's
+     futures do use the person's answers and the current task's failed
+     executions to draw the hidden values, so the sentence now says that
+     the belief uses none of them. The reliability belief is still updated
+     by audit results only.
 - **Slides:** the overview, contrasts, lessons and conclusion slides changed
   in the same way: H1's setting, the cause of B3's lead, and "the rest of
   the task".
-- **Status:** agreed (pending team). Furkan, 2026-12-25. The contributions
-  section waits for each member's correction.
-- **Evidence:** `report/Report.tex` and `report/Report.pdf` (11 pages),
-  `report/contributions_draft.md`, `docs/final_evaluation/final/tasks.csv.gz`
+- **Status:** decided. Furkan, 2026-12-25; the team confirmed all six
+  points and the division of work on 2026-12-25 (reported by Furkan).
+- **Evidence:** `report/Report.tex` and `report/Report.pdf` (12 pages with
+  the references), `TASKS.md`, `docs/final_evaluation/final/tasks.csv.gz`
   and `comparisons.csv`.

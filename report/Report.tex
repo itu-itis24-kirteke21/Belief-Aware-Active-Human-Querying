@@ -167,7 +167,7 @@ a finished task.
 \textbf{Belief.} Only audit results update the belief
 $\operatorname{Beta}(\alpha_0+\sum y,\beta_0+\sum(1-y))$, where $y=1$ if an
 audited answer was right; the windowed belief counts only audits of answers
-given in the last $W$ tasks. No method uses three other signals: unaudited
+given in the last $W$ tasks. The belief uses none of three other signals: unaudited
 answers (their agreement already sets the vote confidence), agreement with
 robot outputs (it would reveal module internals), and task outcomes (errors
 can cancel, and a failed execution reveals the correct action). The belief
@@ -435,7 +435,9 @@ errors, so adaptive audit timing did not widen it. With a timeout penalty of
 they ignore prices; tuning changed one choice, no contrast changed sign, and
 contrasts driven by timeouts scaled with the penalty (C2 against B0(1):
 $-6.3$, $-7.8$, $-10.7$). H1's criterion, with C1 net of the audit price,
-held at all three penalties.
+held at all three penalties. B3 was not run at these penalties; since it
+weighs the penalty when it plans, its decisions would change, so B3's
+results, H2 and H3 included, hold for a penalty of 10 only.
 
 \textbf{Workload-Aware control (C10).} Under Workload-Aware (seeds 0--9,
 $q=.16$ and $.32$ at $v=.08$) no decision depended on the reliability. A
@@ -644,6 +646,40 @@ per task at $v=.32$) was not tested, so C7 does not separate when B3 audits
 from how often. Each hypothesis is decided in one price setting with
 unadjusted intervals; the other cells are description. Twenty master seeds
 leave the intervals after a drop or drift about $\pm0.6$ wide.
+
+\section{Individual Contributions}
+The work was split by hypothesis. \texttt{TASKS.md} lists each member's
+items with their commits, and the team confirmed this division. Every
+decision in \texttt{docs/DECISIONS.md} names its owner and date. Most
+commits after 5 December, including those for \.{I}brahim's and Alperen's
+items, were made from Furkan's account. Each member analyzed their
+hypothesis and wrote its results and failure analysis.
+
+\textbf{\.{I}brahim Bancar} (H3, planner) wrote the first belief-aware
+rollout planner and the evaluation used in the proposal. He found why B3
+recovered worse than the baselines and repaired it, with tests; he measured
+the gate and decided that the fallback was not needed (D39). He ran the
+horizon and prior tests with Alperen (D40), measured B3's CPU time (D41),
+reviewed the audit-only fallback (D38), and analyzed C7--C9.
+
+\textbf{Furkan K\i{}rteke} (H1, simulator) reproduced the reference figure,
+ran the fixed-confidence pilot, and wrote the simulator rules and leakage
+tests (D16--D19). He revised the proposal (D31--D37), wrote the audit-only
+fallback (D38) and the label-gap report (D42), supported the timeout runs,
+checked the freeze (D44), and analyzed C1--C3. He drafted the introduction,
+related work, method and reproduction sections, and built the live demo
+(D48) and the slides.
+
+\textbf{Alperen Sa\u{g}lam} (H2, protocol, statistics) implemented B0--B2
+and the evaluation protocol (D20--D30). He ran the timeout sensitivity and
+the Workload-Aware control (D42), chose each hypothesis's price setting and
+criteria (D43, D45, D46), froze the final test (D44) and ran it, and
+analyzed C4--C6. He wrote the statistics and method-comparison sections.
+
+In the presentation, \.{I}brahim presents the methods, the planner, H3, the
+failures and the lessons; Furkan the problem, the reference, H1 and the
+conclusion; and Alperen the simulator, the design, the results overview, H2
+and the contrasts.
 
 \section{Reproducibility}
 The code pins the authors' commit \texttt{f787f44}; our code is on the

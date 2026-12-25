@@ -351,13 +351,13 @@ bu farkın 0.5'in altına inmesi gerekiyor.
     - senaryo ve fiyat ayarı başına maliyet/görev;
     - C1-C9 farklarının aralıklarıyla birlikte tek bir grafikte gösterimi.
   - Bir kişi bütün metni tek dil ve stil için okur.
-- [ ] (D49) 25 Aralık'taki değerlendirmeye göre düzeltmeler. H1'in abstract'taki
+- [x] (D49) 25 Aralık'taki değerlendirmeye göre düzeltmeler. H1'in abstract'taki
   kapsamı, ufuk cümlesi ve B3'ün üstünlüğünün nedeni raporda ve slaytlarda
-  düzeltildi. Kalan iş bireysel katkılar bölümü:
-  - [ ] Herkes `report/contributions_draft.md`'deki kendi paragrafını düzeltir
-    ve sorularını cevaplar.
-  - [ ] Üç onaydan sonra bölüm rapora girer, PDF yeniden derlenir ve D49
-    "decided" olur.
+  düzeltildi. B3'ün 5 ve 20 cezalarıyla koşulmadığı ve belief'in hangi
+  sinyalleri kullanmadığı da yazıldı.
+  - [x] Ekip bu dosyadaki iş bölümünü onayladı (25 Aralık).
+  - [x] "Individual Contributions" bölümü rapora girdi, PDF yeniden derlendi
+    (kaynakçayla 12 sayfa), D49 "decided" oldu.
 - Sunum. Herkes kendi bölümünü sunar ama bütün tasarımı anlatabilmelidir.
   - [x] Slaytlar: 20 ana ve 3 yedek slayt, Claude artifact'i (Furkan
     paylaşır). Konuşmacı notları kimin sunacağını yazar.
