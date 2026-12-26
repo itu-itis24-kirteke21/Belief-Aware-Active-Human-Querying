@@ -168,3 +168,7 @@ tests/*.png
 
 .vscode/
 .vscode/*
+
+# Personal details and submission files
+report/ieee/contact.tex
+submission/

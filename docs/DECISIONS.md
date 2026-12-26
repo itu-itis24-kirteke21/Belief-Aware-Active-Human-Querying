@@ -1589,3 +1589,34 @@ settles the driver change that D31 left open.
 - **Evidence:** `report/Report.tex` and `report/Report.pdf` (12 pages with
   the references), `TASKS.md`, `docs/final_evaluation/final/tasks.csv.gz`
   and `comparisons.csv`.
+
+## D50. Report and slides for submission (2026-12-26)
+
+- **Context.** The course asks for a report of 5 to 8 pages in its IEEE
+  template, with a section on each member's contributions, and for slides as a
+  PDF. `report/Report.tex` has 12 pages and another layout.
+- **Decision.**
+  1. `report/ieee/YZV406E_Report.tex` (8 pages) is the report to submit.
+     `report/Report.tex` stays as the longer version.
+  2. **Exploratory check.** The report adds a check that was not planned:
+     B3 without audits, and with an audit at every second task
+     (`report/ieee/no_audit_check.py`, results in `no_audit_check.csv`). It
+     ran after the final test, on development seeds 0-9 only. At q = v = 0.32
+     B3 without audits was the cheapest arm: 3.59, against 3.98 with adaptive
+     audits, 4.01 at every second task and 4.36 at every task. The verdicts of
+     D47 do not change, but the report now says that H3's gain probably comes
+     from auditing less, not from better timing.
+  3. **Wording.** B1 starts from tuned B0's value, so the report no longer
+     calls it insurance against a wrong value. It gives the pooled C1 in all
+     four price settings, names the conditions of the pilot numbers, says that
+     seeds 0-19 were first a test set (D31), and calls the use of failed
+     executions the likely, not the proven, cause of B3's lead.
+  4. **Contributions** follow the proposal's division of work and TASKS.md.
+  5. **Slides** (`slides/build_slides.py`) follow the new report. The script
+     draws the charts from `docs/final_evaluation/final/`.
+  6. This repository is public, so e-mail addresses and student numbers are
+     only in the submitted PDF (`report/ieee/contact.tex`, not in git).
+  7. `tabulate` is now a dependency, because `analyze_final.py` needs it.
+- **Status:** prepared by Alperen, 2026-12-26. İbrahim and Furkan have not
+  reviewed it yet.
+- **Evidence:** `report/ieee/`, `slides/`.

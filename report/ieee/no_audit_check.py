@@ -1,0 +1,117 @@
+"""B3 without audits and with a sparser fixed schedule (exploratory).
+
+Development streams only (test split, master seeds 0-9, D31); the final test
+seeds are never read. Every arm is the final run's end-to-end B3 (belief,
+rollout settings, seeds) and differs only in when it audits:
+
+    adaptive       the planner chooses (the C7 arm)
+    fixed          one audit at each task's start (the C7 comparison)
+    fixed-every-2  one audit at every second task's start
+    never          no audits, so the belief stays at its prior
+
+Run from the repository root of the `project` branch (about 20 CPU-minutes per
+arm and price setting):
+    PYTHONPATH=src:. python report/ieee/no_audit_check.py OUT.csv \
+        --q 0.32 --v 0.32 --workers 4
+"""
+
+import argparse
+import json
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import pandas as pd
+
+import experiments.final_evaluation as driver
+from experiments.baselines import Baseline, FixedAuditSchedule
+from experiments.protocol import TEST, paired_cluster_bootstrap, per_seed
+from experiments.rollout import RolloutPlanner
+
+MANIFEST = Path("docs/final_evaluation/final/manifest.json")
+# arm -> (audit mode, the fixed schedule audits every n-th task)
+ARMS = {
+    "adaptive": ("adaptive", 1),
+    "fixed": ("fixed", 1),
+    "fixed-every-2": ("fixed", 2),
+    "never": ("none", 1),
+}
+
+
+def run(job):
+    """One arm on one development stream."""
+    q, v, scenario, seed, arm = job
+    assert seed in driver.DEVELOPMENT_SEEDS
+    config = driver.RunConfig()
+    settings = driver.settings_for((q, v), config)
+    frozen = driver.reused_choices(MANIFEST, [(q, v)], config)[(q, v)]
+    belief = driver.c7_belief(frozen, config)
+    plan_seed = 406_000_000 + TEST * 1_000_000 + scenario.index * 1000 + seed
+    mode, every = ARMS[arm]
+    planner = RolloutPlanner(
+        belief,
+        driver.future_graph_bank(settings, plan_seed),
+        plan_seed,
+        config.rollout,
+        audit_mode=mode,
+        fixed=FixedAuditSchedule(frozen.audits, every),
+        rule=settings.rule,
+    )
+    method = Baseline(arm, belief, None)
+    return driver.run_stream(
+        method, scenario, settings, TEST, seed, controller=planner
+    ).rows
+
+
+def summarize(tasks):
+    """Print each arm's means and the paired differences to `never`."""
+    columns = ["cost", "success", "timed_out", "n_audits", "abs_error"]
+    print(tasks.groupby("method")[columns].mean().round(3).to_string())
+    pooled = per_seed(tasks.assign(scenario="pooled"), "cost")
+    arms = sorted(tasks["method"].unique())
+    for left in arms:
+        for right in arms:
+            if left < right:
+                r = paired_cluster_bootstrap(pooled, left, right, "cost")
+                print(
+                    f"{left} - {right}: {r['mean_diff']:+.2f} "
+                    f"[{r['low']:+.2f}, {r['high']:+.2f}]"
+                )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--q", type=float, default=0.32)
+    parser.add_argument("--v", type=float, default=0.32)
+    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS))
+    parser.add_argument("--workers", type=int, default=4)
+    args = parser.parse_args()
+    assert json.loads(MANIFEST.read_text())["mode"] == "final"
+    jobs = [
+        (args.q, args.v, scenario, seed, arm)
+        for seed in range(args.seeds)
+        for scenario in driver.SCENARIOS
+        for arm in args.arms
+    ]
+    with ProcessPoolExecutor(args.workers) as pool:
+        rows = [row for stream in pool.map(run, jobs) for row in stream]
+    tasks = pd.DataFrame(rows).assign(q=args.q, v=args.v)
+    summary = [
+        "cost",
+        "success",
+        "timed_out",
+        "failed_executions",
+        "n_queries",
+        "n_audits",
+        "audit_cost",
+        "abs_error",
+    ]
+    tasks.groupby(["q", "v", "scenario", "method", "master_seed"])[
+        summary
+    ].mean().reset_index().to_csv(args.output, index=False)
+    summarize(tasks)
+
+
+if __name__ == "__main__":
+    main()

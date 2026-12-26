@@ -1,9 +1,9 @@
 # Kalan işler
 
-Son güncelleme: 25 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
+Son güncelleme: 26 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
 takvimdir. Bir maddeyi bitirince `[x]` yapın ve yanına commit'ini yazın.
 Bir karar aldıysanız onu [docs/DECISIONS.md](docs/DECISIONS.md)'ye de yazın.
-Sıradaki karar numarası **D50**. Maddeler kişinin baş harfiyle anılır:
+Sıradaki karar numarası **D51**. Maddeler kişinin baş harfiyle anılır:
 F0, Furkan'ın 0. maddesi; A1, Alperen'in 1. maddesi; I4, İbrahim'in 4.
 maddesi.
 
@@ -32,7 +32,12 @@ maddesi.
   Analiz (`3baba24`), D47 (`3e84497`) ve rapor (`ae72bf2`) bitti. Sunum
   slaytları Claude artifact'i olarak hazır (Furkan paylaşır). Canlı demo
   `demo/`'da (D48, `ef14936`).
-- **Kalan.** Demo dahil sunum provası; herkes rapordaki ve sunumdaki kendi
+- **Teslim (26 Aralık, D50).** Dersin IEEE şablonundaki rapor
+  `report/ieee/`'de, ona göre yazılan slaytlar `slides/`'ta. Teslim edilecek
+  rapor bu; `report/Report.tex` eski uzun sürüm. E-posta ve öğrenci
+  numaraları depoda yok, yalnızca teslim PDF'inde. İbrahim ve Furkan henüz
+  okumadı.
+- **Kalan.** Video (en fazla 7 dakika, üçümüz de konuşuyoruz); sunum provası; herkes rapordaki ve sunumdaki kendi
   bölümünü okur. F4 (CI) isteğe bağlı.
 - **Açık kararlar.** Yok. Final koşu bir daha çalıştırılmaz.
 

@@ -16,7 +16,8 @@ dependencies = [
    "pyomo",
    "networkx",
    "pandas",
-   "tqdm"
+   "tqdm",
+   "tabulate"
 ]
 
 [project.optional-dependencies]
