@@ -634,7 +634,7 @@ slide(
            "test separately which part of B3 brings the saving</li><li>B3's results "
            "hold for a timeout cost of 10 only</li></ul>", "Limitations")
     + "</div>",
-    F,
+    I,
     cls="roomy",
 )
 
