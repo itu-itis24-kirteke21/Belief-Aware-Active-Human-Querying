@@ -19,6 +19,11 @@ paired A/B/C pilot by human reliability scenario and initial trust. The videos
 and pilot results are bundled. To rerun the physics experiment or regenerate
 its clips, see [the Fetch guide](../docs/fetch_abc/README.md).
 
+Choose **Interactive feeding** from the **Experiment** selector to play the
+human operator live on a 10-module robot-assisted feeding pipeline: answer
+queries correctly or incorrectly, watch failed executions and audits shift the
+robot's Beta belief in real time, and replay B0–B3 on your played tasks.
+
 ## Run it
 
 From the repository root, on Windows PowerShell:

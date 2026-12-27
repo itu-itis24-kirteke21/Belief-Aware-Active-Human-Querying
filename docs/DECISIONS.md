@@ -1740,3 +1740,32 @@ settles the driver change that D31 left open.
 - **Status:** prepared by Alperen, 2026-12-27. İbrahim and Furkan have not
   reviewed it yet.
 - **Evidence:** `report/ieee/known_reliability_b3.csv`, `report/ieee/`.
+
+## D57. A simpler methodology section (2026-12-27)
+
+- **Decision:** the methodology section of `report/ieee/` starts with a table of
+  the four methods and explains B3 in plain words. The comparison runs (wrong
+  fixed values, oracle, fixed audit schedule) moved to the protocol section. The
+  formula for sampling after a failure, the list of source files and the reasons
+  for what the belief ignores were cut; the code still has them.
+- **Why:** the section was too crowded for a first reading.
+- **Not changed:** no method, setting or result.
+- **Status:** asked for by Furkan, 2026-12-27 (pending team).
+- **Evidence:** `report/ieee/YZV406E_Report.tex`, `report/ieee/YZV406E_Report.pdf`.
+
+## D58. Interactive robot-assisted feeding mode in the live demo (2026-12-27)
+
+- **Decision:** `demo/app.py` adds a third `Experiment` option, **Interactive
+  feeding** (`demo/feeding_engine.py`, `demo/feeding_page.py`), where a live
+  presenter or audience member answers queries (correct or wrong) on a fixed
+  10-module robot-assisted feeding DAG while running B0, B1, B2 or B3 with the
+  project's real belief, audit-pool, plug-in recovery and rollout planner code.
+  A comparison tab replays all four methods on the played tasks and answers.
+- **Why:** makes the recovery loop, failed-execution evidence and audit-driven
+  Beta belief updates directly interactive during the live demonstration without
+  changing any frozen experiment code or test seeds.
+- **Not changed:** no experiment, result, criterion or verdict; `Boolean
+  recovery` and `Fetch physics` keep their existing behavior.
+- **Status:** asked for by Furkan, 2026-12-27 (pending team).
+- **Evidence:** `demo/feeding_engine.py`, `demo/feeding_page.py`, `demo/app.py`,
+  `tests/test_demo_feeding.py` (10 tests, including Streamlit `AppTest`).

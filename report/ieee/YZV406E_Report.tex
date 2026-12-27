@@ -162,10 +162,28 @@ J=\mathbb E\sum_k\left[F_k+q\,N^{\Query}_k+v\,N^{\Audit}_k+\lambda T_k\right],
 \end{equation}
 
 \section{Methodology}
-Fig.~\ref{fig:system} shows the parts of our system. All methods share the
-simulator, the way answers are combined and the audit rules. They differ in the
-\emph{belief} about the person and in the \emph{controller} that picks the next
-action.
+We compare four methods, B0--B3 (Table~\ref{tab:four}). They share the
+simulator, the way answers are combined and the audit rules. They differ only in
+the \emph{belief} about the person and in the \emph{controller} that picks the
+next action (Fig.~\ref{fig:system}).
+
+\begin{table}[t]
+\centering
+\caption{The four methods.}
+\label{tab:four}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+& Reliability it assumes & When it audits & Next action\\
+\midrule
+B0 & one fixed value & never & threshold\\
+B1 & learned from all audits & start of each task & threshold\\
+B2 & learned from recent audits & start of each task & threshold\\
+B3 & learned from recent audits & when it pays off & simulation\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{figure}[t]
 \centering
@@ -193,45 +211,30 @@ changes the belief; its result comes from a checker that is always right.}
 \end{figure}
 
 \subsection{Combining Answers}
-In the released code a new answer replaces the old one, so asking again never
-raises confidence. We let the answers given for a module's exact current inputs
-vote. With $m$ the majority's lead and $c$ the assumed reliability, the
-module's confidence becomes
+The robot may ask about a module more than once. The answers given for the
+module's current inputs then vote. With $m$ the majority's lead and $c$ the
+assumed reliability, the module's confidence becomes
 \begin{equation}
 \left[1+\left(\frac{1-c}{c}\right)^{m}\right]^{-1}.
 \end{equation}
-A module without such answers uses its own output and $c_i$. If correcting
-module $A$ changes the inputs of a later module $B$, earlier answers about $B$
-stop applying until those inputs return.
+A module without such answers uses its own output and $c_i$.
 
 \subsection{Belief about the Person}
 The belief about $\rho$ is $\operatorname{Beta}(\alpha_0+\sum
-y,\,\beta_0+\sum(1-y))$, with $y=1$ if an audited answer was right. The
-\emph{stationary} belief counts every audit; the \emph{windowed} belief counts
-only audits of answers given in the last $W$ tasks. The belief ignores
-unaudited answers (their agreement already sets the vote confidence),
-agreement with the robot's outputs (it would reveal module internals) and task
-outcomes (errors can cancel). It is an approximate posterior, because wrong
-answers prompt more questions and so enter the audit pool more often. We
-therefore report the \emph{label gap}: the accuracy of audited answers minus
-that of all answers.
+y,\,\beta_0+\sum(1-y))$, with $y=1$ if an audited answer was right: each audit
+adds one right or one wrong answer to the count. The \emph{stationary} belief
+counts every audit, the \emph{windowed} belief only audits of answers from the
+last $W$ tasks. Nothing else changes the belief. Since wrong answers prompt more
+questions, they may be audited more often; we therefore report the
+\emph{label gap}, the accuracy of audited answers minus that of all answers.
 
 \subsection{Baselines B0--B2}
-All three choose modules with GraphQuery and stop with Query-Until-Confident,
-which executes once the product of module confidences exceeds .5. It asks at
-least one question at a task's start and after every failed execution.
-\begin{itemize}
-\item \textbf{B0} assumes a fixed reliability $c$ and never audits. Its $c$ is
-the cheapest of $\{1,.9,.8,.7,.6\}$ on development streams.
-\item \textbf{B1} plugs in the mean of the stationary belief, clipped to
-$[.5,1]$, and audits at each task's start. Its prior mean is B0's value, so it
-differs from B0 only by learning.
-\item \textbf{B2} is B1 with the windowed belief.
-\end{itemize}
-Some tests need a comparison run that is not a method of its own. H1 compares B1
-with the \emph{wrong fixed values}, the other values of $c$. Two references use
-hidden information: the best fixed value per scenario, and an \emph{oracle}
-that assumes the true $\rho_k$.
+All three choose the module to ask about with GraphQuery and stop asking with
+Query-Until-Confident, which executes once the product of the module confidences
+exceeds .5. This rule ignores prices. \textbf{B0} assumes the fixed value that was
+cheapest on development streams and never audits. \textbf{B1} starts from B0's
+value and uses the mean of the stationary belief, so it differs from B0 only by
+learning. \textbf{B2} is B1 with the windowed belief.
 
 \subsection{Belief-Aware Rollout (B3)}\label{sec:b3}
 At each step B3 scores Execute, Audit (if an answer qualifies) and up to three
@@ -260,55 +263,38 @@ decisions in all; if unfinished, add an estimate of the remaining cost
 \label{alg:b3}
 \end{figure}
 
-\textbf{Simulated world.} Each module input has one hidden correct value,
-shared by all answers there. A real audit fixes it; otherwise it is drawn given
-the answers and $\rho$, or, without answers, equals the robot's output with
-probability $c_i$. A simulated answer is right with probability $\rho$.
-Execute succeeds if every output is correct, which is conservative, since two
-errors can cancel. No simulation reads hidden results, reliability or change
-times. All candidate actions start from the same sampled world and random
-stream, which reduces noise, but their futures may use the random numbers
-differently once they diverge.
+\textbf{Simulated world.} Each simulation draws a reliability $\rho$ from the
+belief and one correct value for every module input, given the answers and audits
+so far. Without answers, the robot's output is right with probability $c_i$. All
+candidate actions start from the same world, so their costs are comparable.
+No simulation reads hidden results, the true reliability or change times.
 
-\textbf{Failures as evidence.} If an execution failed, at least one output in
-use was wrong. The hidden values are therefore drawn given every failure of the
-current task, so repeating an execution with unchanged outputs fails in every
-simulated future. For the latest failure this draw is exact: going through the
-outputs while all earlier ones were right, output $i$ is right with probability
-$p_i(1-T_{i+1})/(1-T_i)$, where $p_i$ is its prior probability of being right
-and $T_i=\prod_{j\ge i}p_j$. Earlier failures are enforced by rejection.
+\textbf{Failures as evidence.} A failed execution shows that at least one output
+in use was wrong. B3 draws only worlds that agree with every failure of the
+current task. Executing again with unchanged outputs therefore fails in every
+simulation, and B3 does not repeat it blindly.
 
-\textbf{Reference policy.} Let $\hat P$ be the product of the module
-confidences, $\hat\rho$ the belief's mean, $n$ the steps left and
-$L=1+\lambda/n$. The reference policy compares
+\textbf{Reference policy.} After its first action, a simulation follows a simple
+rule. Let $\hat P$ be the product of the module confidences, $\hat\rho$ the
+belief's mean, $n$ the steps left and $L=1+\lambda/n$ the loss of a failure. The
+rule takes the cheapest of
 \begin{align}
 C_{\Exec}&=L(1-\hat P), &
-C_i&=q+L\left(1-\hat P\,r_i/c_i\right)
+C_i&=q+L\left(1-\hat P\,r_i/c_i\right),
 \end{align}
-and takes the cheapest action. Here $r_i=\hat\rho$ if module $i$ has no answer
-at its inputs and $r_i=\max(c_i,\hat\rho)$ otherwise. If executing at the
-current outputs already failed, $C_{\Exec}=L$ and the confidences become
-$(c_i-\hat P)/(1-\hat P)$. The estimate used when a simulation stops early is
-$\min(C_{\Exec},\min_i C_i)$.
+where $r_i$ is the confidence expected after asking about module $i$:
+$\hat\rho$ if it has no answer yet and $\max(c_i,\hat\rho)$ otherwise. Both
+costs take past failures at the current outputs into account.
 
-\textbf{Horizon.} We planned to simulate the current and the next task, but
-development tests favored the current task only (Section~\ref{sec:dev}). B3
-thus values an audit by its effect on the \emph{rest of the current task}. What
-the audit teaches still reaches later tasks through the belief, but the planner
-does not count that benefit.
-
-\textbf{Settings.} B3 uses B2's prior mean and window with prior strength 2. To
-test H3 we also run the same planner on a \emph{fixed audit schedule}, B2's
-audit at each task's start. The controlled tests use B2's belief, the stationary
-belief, or the belief's mean instead of a sampled $\rho$.
+\textbf{Horizon.} A simulation ends with the current task, because development
+tests favored this over looking further ahead (Section~\ref{sec:dev}). B3
+thus values an audit only by its effect on the \emph{rest of the current task}.
+What the audit teaches still reaches later tasks through the belief.
 
 \subsection{Implementation}
-The code is Python and extends the authors' simulator~\cite{modular}; new
-options in their classes are off by default. \code{task\_stream.py} holds records, audits
-and the hidden schedule, \code{baselines.py} B0--B2, \code{rollout.py} B3,
-\code{protocol.py} seeds and statistics, and \code{final\_evaluation.py} tunes
-and runs the grid. A suite of 123 tests includes leakage tests: with equal
-public histories, decisions must not change with the hidden schedule.
+The code is Python and extends the authors' simulator~\cite{modular}. A suite of
+123 tests includes leakage tests: with equal public histories, decisions must not
+change with the hidden schedule.
 
 \textbf{Reproducibility.} We start from the authors' commit \code{f787f44}. The
 final test ran from our commit \code{3ca81ec}; its manifest records settings,
@@ -346,7 +332,7 @@ B1, B2 & prior mean as B0, strength 10; 1 audit per task\\
 B2 window & $W=5$\\
 \midrule
 B3 search & 16 samples, 8 decisions, 3 query candidates\\
-B3 horizon & current task; prior strength 2 in C7\\
+B3 belief & as B2, but prior strength 2; B2's in controlled runs\\
 \midrule
 Seeds & tuning: separate split, 0--9; B3 development: 0--19;\\
  & final test: 20--39\\
@@ -364,8 +350,14 @@ In \emph{end-to-end} runs each method buys its own audits, as a deployed robot
 would. In \emph{controlled} runs a collector, which queries like B0 and
 audits like B1, runs first; every method then reads the same audit results and
 neither audits nor pays for audits. This separates how information is used from
-which information is collected. Table~\ref{tab:contrasts} lists the
-comparisons.
+which information is collected.
+
+Some tests need a comparison run that is not a method of its own. H1 compares B1
+with the \emph{wrong fixed values}, the other values of $c$ in
+$\{1,.9,.8,.7,.6\}$. Two references use hidden information: the best fixed value
+per scenario, and an \emph{oracle} that assumes the true $\rho_k$. For H3 the same
+planner runs on a \emph{fixed audit schedule}, one audit at each task's start.
+Table~\ref{tab:contrasts} lists the comparisons.
 
 \begin{table}[t]
 \centering
@@ -432,8 +424,8 @@ the four price settings.
 With the authors' code we reproduced Fig.~11 of their Appendix F.6: all 160
 plotted values matched (run time, which depends on hardware, was left out). In that experiment one number sets both
 how often the person is right and how much the robot trusts them, so a wrong
-assumption is never tested. We separated the two. Under the released rule, a
-robot that assumed the \emph{true} reliability never executed in 43 of 48
+assumption is never tested. We separated the two. Under the released rule,
+in which a new answer replaces the old one, a robot that assumed the \emph{true} reliability never executed in 43 of 48
 conditions with reliability below 1, which is why we combine answers and allow
 40 steps. With these changes, and reliability between .7 and 1, assuming a value
 .2 too high or too low cost 6.06 or 4.02 more per task on average. Below .7 even
