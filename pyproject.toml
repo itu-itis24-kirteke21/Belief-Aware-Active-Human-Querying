@@ -34,6 +34,10 @@ demo = [
     "plotly",
     "streamlit>=1.51",
 ]
+fetch = [
+    "gymnasium-robotics==1.4.3",
+    "mujoco==4.2.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

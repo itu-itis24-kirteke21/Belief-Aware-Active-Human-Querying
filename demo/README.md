@@ -13,6 +13,12 @@ on one stream of 60 recovery tasks, and shows what each did, step by step
 - One stream is an example, not evidence. The presets quote the final
   test's numbers next to the stream's.
 
+Choose **Fetch physics** from the **Experiment** selector to view side-by-side
+videos of the same robot scene with different target offsets and inspect the
+paired A/B/C pilot by human reliability scenario and initial trust. The videos
+and pilot results are bundled. To rerun the physics experiment or regenerate
+its clips, see [the Fetch guide](../docs/fetch_abc/README.md).
+
 ## Run it
 
 From the repository root, on Windows PowerShell:

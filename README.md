@@ -57,8 +57,25 @@ python experiments/plot_appendix_module_heterogeneity.py --output_dir [output_di
 
 ## Live demo (YZV406E course project)
 
-A Streamlit page runs two methods of the course project's evaluation side by
-side on one stream of tasks; see [demo/README.md](demo/README.md).
+A Streamlit page runs two methods side by side in the Boolean recovery
+benchmark. Choose **Fetch physics** in the same app to watch paired MuJoCo
+grasp attempts and explore the physical A/B/C pilot. See
+[demo/README.md](demo/README.md).
+
+## Fetch grasp-and-lift pilot
+
+The physical benchmark tests whether audited human position suggestions
+improve recovery costs. The three arms use audit labels, discard the same
+labels, or skip audits. Install the optional physics dependencies and run
+the paired pilot from the repository root:
+
+```sh
+python -m pip install -e ".[fetch]"
+python -m experiments.fetch_abc --output experiments/results/fetch-abc-pilot
+```
+
+The [pilot protocol and recorded results](docs/fetch_abc/README.md) describe
+the observations, scoring, and scope.
 
 ## 📚 Citation
 ```bibtex

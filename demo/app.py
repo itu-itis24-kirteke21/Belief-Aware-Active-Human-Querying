@@ -28,6 +28,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from demo.fetch_page import render_fetch
 from demo.trace import (
     LABELS,
     METHODS,
@@ -467,6 +468,10 @@ def task_tab(traces: tuple[StreamTrace, StreamTrace]) -> None:
 def main() -> None:
     """The page."""
     st.set_page_config(page_title="Belief-aware querying · demo", layout="wide")
+    mode = st.sidebar.radio("Experiment", ("Boolean recovery", "Fetch physics"))
+    if mode == "Fetch physics":
+        render_fetch()
+        return
     st.markdown(STYLE, unsafe_allow_html=True)
     scenario, q, v, seed, a, b = sidebar()
     st.title("Belief-aware active human querying")

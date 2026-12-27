@@ -1,0 +1,30 @@
+{
+  "scene_seed": 6,
+  "lift_threshold_cm": 10.0,
+  "clips": [
+    {
+      "offset_cm": 0,
+      "filename": "offset_0cm.mp4",
+      "lift_cm": 15.58,
+      "success": true
+    },
+    {
+      "offset_cm": 2,
+      "filename": "offset_2cm.mp4",
+      "lift_cm": 15.53,
+      "success": true
+    },
+    {
+      "offset_cm": 5,
+      "filename": "offset_5cm.mp4",
+      "lift_cm": 0.0,
+      "success": false
+    },
+    {
+      "offset_cm": 8,
+      "filename": "offset_8cm.mp4",
+      "lift_cm": 0.0,
+      "success": false
+    }
+  ]
+}
