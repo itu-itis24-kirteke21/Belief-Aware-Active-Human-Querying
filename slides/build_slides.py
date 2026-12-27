@@ -412,13 +412,9 @@ def cost_table():
     cost = e.groupby(["method", "q", "v"])["cost"].mean()
     names = [
         ("B0-tuned", "B0"),
-        ("B0-best", "Best fixed value (reference)"),
-        ("oracle", "Oracle (reference)"),
         ("B1", "B1"),
         ("B2", "B2"),
-        ("B2-adaptive", "B2 with a weaker prior, W = 10"),
         ("B3-adaptive", "B3"),
-        ("B3-fixed", "B3 on a fixed schedule (H3 test)"),
     ]
     best = {s: min(cost[(m, *s)] for m, _ in names) for s in SETTINGS}
     body = ""

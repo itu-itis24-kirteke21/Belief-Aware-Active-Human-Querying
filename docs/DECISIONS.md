@@ -1769,3 +1769,17 @@ settles the driver change that D31 left open.
 - **Status:** asked for by Furkan, 2026-12-27 (pending team).
 - **Evidence:** `demo/feeding_engine.py`, `demo/feeding_page.py`, `demo/app.py`,
   `tests/test_demo_feeding.py` (10 tests, including Streamlit `AppTest`).
+
+## D59. Four methods in the longer report and the backup slides too (2026-12-27)
+
+- **Decision:** `report/Report.tex` and the cost table of the backup slides now
+  follow D52: tables and the cost figure show only B0, B1, B2 and B3. The rows
+  for the best fixed value, the oracle, B2 with a weaker prior and B3 on a fixed
+  schedule are gone. The text still names them where a test needs them.
+- **Figures:** `report/make_figures.py` draws the longer report's cost and
+  contrast figures. `experiments/analyze_final.py` only centers the bars for any
+  number of methods; the files of the final run did not change.
+- **Not changed:** no experiment, result, criterion or verdict. The report still
+  says that B3 cost more than the fixed schedule at v = 0.08.
+- **Status:** asked for by Furkan, 2026-12-27 (pending team).
+- **Evidence:** `report/`, `slides/`.

@@ -446,7 +446,10 @@ def fig_cost(summary: pd.DataFrame, out: Path) -> None:
             "cost"
         ]
         for i, m in enumerate(METHODS_SHOWN):
-            xs = [k + (i - 2) * (width + 0.01) for k in range(len(order))]
+            xs = [
+                k + (i - (len(METHODS_SHOWN) - 1) / 2) * (width + 0.01)
+                for k in range(len(order))
+            ]
             ys = [sub.get((sc, m), float("nan")) for sc in order]
             ax.bar(
                 xs,
