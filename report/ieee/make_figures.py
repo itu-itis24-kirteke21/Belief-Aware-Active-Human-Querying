@@ -47,12 +47,10 @@ def clean(ax):
 
 def breakdown(tasks):
     names = {
-        "B0-tuned": "B0 (tuned)",
+        "B0-tuned": "B0",
         "B1": "B1",
         "B2": "B2",
-        "oracle": "Oracle",
-        "B3-fixed": "B3, fixed audits",
-        "B3-adaptive": "B3, adaptive audits",
+        "B3-adaptive": "B3",
     }
     t = tasks[(tasks["run"] == "end-to-end") & tasks["method"].isin(names)]
     parts = pd.DataFrame(
@@ -65,7 +63,7 @@ def breakdown(tasks):
         }
     )
     parts = parts.groupby("method").mean().loc[list(names)]
-    fig, ax = plt.subplots(figsize=(3.45, 1.95))
+    fig, ax = plt.subplots(figsize=(3.45, 1.7))
     clean(ax)
     ax.grid(axis="x", color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
@@ -108,6 +106,20 @@ def breakdown(tasks):
     plt.close(fig)
 
 
+# One version of each method (D52), so the labels name what is compared.
+CONTRASTS = {
+    "C1": "C1: B1 − B0",
+    "C2": "C2: B1 − fixed value .7",
+    "C3": "C3: B1 − oracle",
+    "C4": "C4: B2 − B1, controlled*",
+    "C5": "C5: B2 − B1, end to end*",
+    "C6": "C6: B3, windowed − stationary*",
+    "C7": "C7: B3 − fixed schedule",
+    "C8": "C8: B3 − B2, controlled",
+    "C9": "C9: B3, sampled ρ − mean",
+}
+
+
 def contrasts():
     data = pd.read_csv(FINAL / "analysis" / "contrasts_figure.csv")
     fig, axes = plt.subplots(1, 4, figsize=(7.1, 2.05), sharey=True)
@@ -131,7 +143,7 @@ def contrasts():
         )
         ax.set_xlim(-2.6, 0.75)
         ax.set_title(f"$q={q:g}$, $v={v:g}$", loc="left")
-        ax.set_yticks(ys, [" ".join(label.split()) for label in rows["label"]])
+        ax.set_yticks(ys, [CONTRASTS[c] for c in rows["contrast"]])
     fig.supxlabel("difference in cost per task", fontsize=8, y=0.03)
     fig.tight_layout(pad=0.3, w_pad=0.8)
     fig.savefig(OUT / "contrasts.pdf")
@@ -150,8 +162,8 @@ def recovery(tasks):
         ax.grid(axis="y", color=GRID, linewidth=0.6)
         ax.axvline(29.5, color=INK_2, linewidth=0.8, linestyle=(0, (3, 3)))
         for method, label, color in (
-            ("B3-stationary", "stationary B3", BLUE),
-            ("B3-windowed", "windowed B3", ORANGE),
+            ("B3-stationary", "all audits", BLUE),
+            ("B3-windowed", "recent audits", ORANGE),
         ):
             rows = t[(t["scenario"] == name) & (t["method"] == method)]
             curve = rows.groupby("task")["cost"].mean()

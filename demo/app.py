@@ -31,7 +31,6 @@ import streamlit as st
 from demo.fetch_page import render_fetch
 from demo.trace import (
     LABELS,
-    METHODS,
     PRESETS,
     Preset,
     StreamTrace,
@@ -100,8 +99,17 @@ def sidebar() -> tuple[int, float, float, int, str, str]:
     v = side.radio("Audit price v", (0.08, 0.32), key="v", horizontal=True)
     seed = side.selectbox("Development seed", range(10), key="seed")
     side.header("Methods")
-    a = side.selectbox("Method A", METHODS, format_func=LABELS.__getitem__, key="a")
-    b = side.selectbox("Method B", METHODS, format_func=LABELS.__getitem__, key="b")
+    a = side.selectbox(
+        "Method A", tuple(LABELS), format_func=LABELS.__getitem__, key="a"
+    )
+    b = side.selectbox(
+        "Method B", tuple(LABELS), format_func=LABELS.__getitem__, key="b"
+    )
+    side.caption(
+        "**B0** assumes a fixed reliability. **B1** learns it from all audits,"
+        " **B2** from audits of the last 5 tasks. **B3**, our planner, simulates"
+        " its options and chooses when to audit."
+    )
     side.caption(
         "Development split only. The test seeds 20–39 were used once, by the"
         " final run. Failed execution 1, timeout 10, 40 steps per task. One"
@@ -266,8 +274,8 @@ def reliability_tab(traces: tuple[StreamTrace, StreamTrace]) -> None:
         )
     st.caption(
         "B1 counts every audit; B2 only answers given in the last 5 tasks; B3"
-        " samples ρ from a belief with prior strength 2 and window 5. B0 and the"
-        " oracle do not learn."
+        " samples ρ from a belief with prior strength 2 and window 5. B0 does not"
+        " learn."
     )
 
 

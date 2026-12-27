@@ -1632,3 +1632,52 @@ settles the driver change that D31 left open.
 - **Status:** agreed with Furkan, 2026-12-27 (pending team).
 - **Evidence:** `.streamlit/config.toml`; with the setting, the server
   started on the same computer without the question.
+
+## D52. One version of each method in the demo and the report (2026-12-27)
+
+- **Decision:** the demo and `report/ieee/` show B0, B1, B2 and B3 as one
+  method each:
+  - B0 is the fixed value that was cheapest on development streams (tuned B0);
+  - B1 learns from all audits;
+  - B2 learns from audits of the last 5 tasks;
+  - B3 chooses when to audit (adaptive B3).
+- **Comparison runs:** H1 and H3 were tested against other settings, so the
+  report still names these where a test needs them: the wrong fixed values, the
+  oracle, and B3 on a fixed audit schedule. They no longer have rows in the
+  method table or bars in the cost figure, and the text does not give their
+  costs. The H3 section and the contrast figure still show that B3 cost more
+  than the fixed schedule at v = 0.08 (C7: +0.24 and +0.45).
+- **Demo:** the menus offer the four methods. The two audit presets now compare
+  B2 with B3, because they compared two versions of B3. The screenshots are new.
+- **Why:** the versions (tuned, best, fast, adaptive, fixed) confused readers.
+- **Not changed:** no experiment, result, criterion or verdict. The result files
+  and `METHODS` in `demo/trace.py` keep every version. The slides and the older
+  `report/Report.tex` still use the old names.
+- **Status:** agreed with Furkan, 2026-12-27 (pending team).
+- **Evidence:** `demo/`, `report/ieee/`.
+
+## D53. Audits as insurance against a bad start (2026-12-27)
+
+- **Decision:** the report and the slides present audits as insurance for B1:
+  they rarely pay off when the first guess about the person is good, and they
+  avoid a large loss when it is too low. This replaces point 3 of D50 where it
+  dropped the word insurance, because the wrong start is now tested.
+- **Check (exploratory, development seeds 0-9, after the final test):**
+  1. `report/ieee/wrong_start_check.py`: B0 and B1 start from the same value
+     (.6, .7, .8 or .9). From .6, B1 was cheaper in all four price settings:
+     -2.19 and -1.95 per task at q = 0.32, -0.61 and -0.37 at q = 0.16. From .8
+     and .9 the difference was between -0.14 and +0.32.
+  2. `report/ieee/no_audit_check.py --start 0.6`: B3 with and without audits at
+     q = v = 0.32. Audits did not help: +0.06 [-0.11, +0.25].
+- **Limits the text must keep:** B0 from .9 without audits is cheaper than B1
+  from .6, so audits do not replace a good guess. The effect was not seen for
+  B3. A small pilot on seeds 0-4 (B1) and 0-2 (B3) came first, so the check was
+  not planned blind.
+- **Not changed:** the final test, its seeds (20-39, not read), the criteria and
+  the verdicts of D47.
+- **Slides:** one new slide after H1; the H1, discussion and conclusion slides
+  follow it. The PDF was printed on Windows, so its font is Arial, not Avenir
+  Next; `slides/build_slides.py` on a Mac gives the old font.
+- **Status:** agreed with Furkan, 2026-12-27 (pending team).
+- **Evidence:** `report/ieee/wrong_start_check.csv`,
+  `report/ieee/wrong_start_b3.csv`, `report/ieee/`, `slides/`.

@@ -3,8 +3,9 @@
 Run from the repository root of the `project` branch:
     python slides/build_slides.py
 
-Charts are drawn from docs/final_evaluation/final/ and
-report/ieee/no_audit_check.csv; no policy is rerun.
+Charts are drawn from docs/final_evaluation/final/,
+report/ieee/no_audit_check.csv and report/ieee/wrong_start_check.csv; no policy
+is rerun.
 """
 
 import re
@@ -42,6 +43,7 @@ comparisons = pd.read_csv(FINAL / "comparisons.csv")
 tasks = pd.read_csv(FINAL / "tasks.csv.gz")
 summary = pd.read_csv(FINAL / "summary.csv")
 no_audit = pd.read_csv(ROOT / "report/ieee/no_audit_check.csv")
+wrong_start = pd.read_csv(ROOT / "report/ieee/wrong_start_check.csv")
 
 
 # ---------------------------------------------------------------- data
@@ -216,6 +218,20 @@ def no_audit_chart():
         for m in names
     ]
     return bars(rows, 480, 160, 4.6, "Cost per task by audit schedule", step=50)
+
+
+def start_chart():
+    t = wrong_start[wrong_start["q"] == 0.32]
+    cost = (t["cost_without_audits"] + 0.32 * t["n_audits"]).groupby(
+        [t["start"], t["method"]]
+    ).mean()
+    rows = [
+        (f"{m} from {dot(start).rstrip('0')}", cost[start, m],
+         BLUE if m == "B1" else GREY, f"{cost[start, m]:.2f}")
+        for start in (0.6, 0.7, 0.8, 0.9)
+        for m in ("B0", "B1")
+    ]
+    return bars(rows, 700, 130, 10, "Cost per task by start value", step=44)
 
 
 BREAK = [
@@ -573,8 +589,25 @@ style="background:{ORANGE}"></span>B1 − tuned B0, beyond audit spend</p>{h1_ch
            "pooled cost over tuned B0, audits included, in the other three price "
            f"settings; here {num(pooled[(0.32, 0.08)][0])}", GREY)
     + """</div></div><p class="note">B1 starts from tuned B0's value, so much of its
-win comes from a good starting point. Whether audits can correct a wrong one is untested.
-Dashed line: the +0.5 margin.</p>""",
+win comes from a good starting point. Dashed line: the +0.5 margin.</p>""",
+    F,
+)
+
+slide(
+    "Results · Exploratory · q = v = .32",
+    "Audits are insurance against a bad first guess",
+    f"""<div class="row"><div class="card chart"><p class="legend"><span
+style="background:{GREY}"></span>B0, no audits <span
+style="background:{BLUE}"></span>B1, one audit per task</p>{start_chart()}
+</div><div class="stack">"""
+    + stat("−1.95", "per task when both start at .6, which is too low")
+    + stat("+0.27 to +0.30", "per task when the start is good (.8 or .9): the price "
+           "of the insurance", ORANGE)
+    + stat("No gain for B3", "from .6, audits changed its cost by +0.06, "
+           "interval −0.11 to +0.25", GREY)
+    + """</div></div><p class="note">Cost per task, ten development seeds, run after the
+final test and not part of the frozen plan. At q = .16 B1 saved less from .6 (0.37 to
+0.61). B0 from .9 is still cheaper than B1 from .6.</p>""",
     F,
 )
 
@@ -624,13 +657,14 @@ not evidence for auditing.</p>""",
 slide(
     "Discussion", "What the results mean, and their limits",
     '<div class="cols2 tall">'
-    + card("", "<ul><li><b>Tune first.</b> With data from similar users, a tuned fixed "
-           "value is hard to beat.</li><li><b>Use free evidence first.</b> The robot's "
+    + card("", "<ul><li><b>Audits are insurance.</b> With data from similar users, a tuned "
+           "value is hard to beat. Without it, audits can limit the loss from a bad "
+           "guess.</li><li><b>Use free evidence first.</b> The robot's "
            "own failures cost nothing extra to learn from.</li><li><b>A better estimate "
            "is not a better decision.</b> It helps only if the decision rule uses it "
            "well.</li></ul>", "Lessons")
     + card("", "<ul><li>One simulated person, a perfect checker and AND graphs only"
-           "</li><li>All learning methods start from a tuned value</li><li>We did not "
+           "</li><li>Bad first guesses were tried only in exploratory checks</li><li>We did not "
            "test separately which part of B3 brings the saving</li><li>B3's results "
            "hold for a timeout cost of 10 only</li></ul>", "Limitations")
     + "</div>",
@@ -641,15 +675,15 @@ slide(
 slide(
     "Conclusion", "A planner that uses its own failures cut the cost by about a third",
     '<div class="cols3">'
-    + card("", "<p>Learning from audits, from a tuned start, beat a wrong fixed value but "
-           "not a tuned one.</p>",
+    + card("", "<p>Learning beat a wrong fixed value, not a tuned one. In an exploratory "
+           "check, audits insured B1 against a bad first guess.</p>",
            "H1 · Supported")
     + card("", "<p>Recent audits tracked changes faster, yet cost more after a "
            "drop.</p>", "H2 · Contradicted")
     + card("", "<p>Choosing when to audit beat a fixed schedule when audits were "
            "expensive. Auditing less may do as well.</p>", "H3 · Supported")
     + """</div><p class="lead"><b>Next:</b> a stopping rule that weighs the next
-question against the steps left, audits valued over many tasks from an untuned start,
+question against the steps left, audits as insurance tested on new seeds,
 and a study with real people.</p>""",
     F, "dark roomy",
 )

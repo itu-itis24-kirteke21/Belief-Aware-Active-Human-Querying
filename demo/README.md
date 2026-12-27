@@ -35,13 +35,16 @@ On Linux or macOS, set `PYTHONPATH="src:."` instead.
 - `python -m demo` computes the four presets' streams into `demo/.cache`.
   Afterwards they open at once.
 - Any other choice in the sidebar is computed when it is first opened:
-  - a few seconds for B0, B1, B2 and the oracle;
+  - a few seconds for B0, B1 and B2;
   - about a minute for each B3 stream.
 
 ## What the page shows
 
 - **Sidebar.** The four presets; the scenario, the prices q and v, the seed
-  and the two methods.
+  and the two methods. Each method appears in one version (D52):
+  - B0 assumes the fixed reliability that was cheapest on development streams;
+  - B1 learns from all audits, B2 from audits of the last 5 tasks;
+  - B3 plans with rollouts and chooses when to audit.
 - **Summary.** Cost per task and the per-task means of both methods.
 - **Stream.** The cumulative cost and the cost of every task; the shaded
   band is where the reliability changes. The table lists the tasks where
@@ -69,7 +72,7 @@ On Linux or macOS, set `PYTHONPATH="src:."` instead.
 | | *Task* 41, Replay | B0 accepts a wrong answer about m7, executes, fails, and repeats until the 40-step limit: 17 failed executions. B3 treats a failed execution as evidence that an answer was wrong, asks again and solves the task in 9 steps. |
 | **2 · Tracking a drop** (B1 vs B2, drop 0.9 → 0.7, q = .16, v = .08, seed 4) | *Reliability* | B2 counts only answers from the last 5 tasks and is back near 0.7 within 3 tasks. B1 counts every audit and stays near 0.9. |
 | | *Task* 38 | B1 still assumes 0.88 and fails 9 executions. B2 assumes 0.77 and asks until the answers agree. Caveat from the final test: inside B3, the windowed belief cost more after the drop (H2 contradicted). Better tracking means more questions, which is not always cheaper. |
-| **3 · Cheap audits**, then **3 · Dear audits** (B3 adaptive vs fixed, drop 0.9 → 0.6, q = .32, seed 1) | Summary table | With v = .08 the planner buys 2.5 audits per task and costs more. With v = .32 it buys 0.35 and costs less. Quote the final test: +0.45 and −0.23 per task. |
+| **3 · Cheap audits**, then **3 · Dear audits** (B2 vs B3, drop 0.9 → 0.6, q = .32, seed 1) | Summary table | B2 always buys one audit per task; B3 chooses. With v = .08 it buys 2.5 and costs as much as B2. With v = .32 it buys 0.35 and costs 1.85 less, mostly thanks to its planning. For H3, quote the final test: choosing when to audit instead of auditing once per task cost B3 0.45 more at v = .08 and saved 0.23 at v = .32. |
 
 If the page cannot run during the talk, show the screenshots in
 `demo/screenshots/`.

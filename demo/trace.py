@@ -83,20 +83,13 @@ METHODS = (
     "B3-adaptive",
     "B3-fixed",
 )
+# The page shows one version of each method (D52). METHODS keeps the final
+# run's other versions, which the tests check.
 LABELS = {
-    "B0-tuned": "B0 · tuned c",
-    "B0-best": "B0 · best c",
-    "B0(1)": "B0 · c = 1",
-    "B0(0.9)": "B0 · c = .9",
-    "B0(0.8)": "B0 · c = .8",
-    "B0(0.7)": "B0 · c = .7",
-    "B0(0.6)": "B0 · c = .6",
-    "oracle": "Oracle · true ρ",
-    "B1": "B1 · all audits",
-    "B2": "B2 · last 5 tasks",
-    "B2-adaptive": "B2 · fast",
-    "B3-adaptive": "B3 · adaptive audits",
-    "B3-fixed": "B3 · fixed schedule",
+    "B0-tuned": "B0",
+    "B1": "B1",
+    "B2": "B2",
+    "B3-adaptive": "B3",
 }
 _B3_MODES: dict[str, AuditMode] = {"B3-adaptive": "adaptive", "B3-fixed": "fixed"}
 
@@ -418,24 +411,25 @@ PRESETS = (
         4,
         (0.32, 0.08),
         1,
-        ("B3-adaptive", "B3-fixed"),
+        ("B2", "B3-adaptive"),
         51,
-        "When an audit costs .08, adaptive B3 buys 2.5 audits per task and"
-        " costs 0.48 more per task than the fixed schedule (final test: +0.45)."
-        " Task 51: its recent audits have pulled its belief down to .5, so it"
-        " keeps asking and runs out of steps.",
+        "B2 always buys one audit per task; B3 chooses. When an audit costs .08,"
+        " B3 buys 2.5 per task, and each takes a step: on this stream it costs as"
+        " much as B2 (5.43 against 5.45). Task 51: its recent audits have pulled"
+        " its belief down to .5, so it keeps asking and runs out of steps.",
     ),
     Preset(
         "3 · Dear audits",
         4,
         (0.32, 0.32),
         1,
-        ("B3-adaptive", "B3-fixed"),
+        ("B2", "B3-adaptive"),
         30,
-        "When an audit costs .32, adaptive B3 buys 0.35 audits per task and"
-        " costs 1.34 less per task than the fixed schedule on this stream; the"
-        " final test, H3's setting, found 0.23 less. Task 30: it skips the audit"
-        " the fixed schedule pays for.",
+        "When an audit costs .32, B3 buys only 0.35 per task and costs 3.84"
+        " against B2's 5.69. Task 30: it skips the audit that B2 pays for. Most of"
+        " the gap comes from B3's planning, not from its audits: in the final test"
+        " (H3), choosing when to audit saved B3 0.23 per task against auditing"
+        " once per task.",
     ),
 )
 

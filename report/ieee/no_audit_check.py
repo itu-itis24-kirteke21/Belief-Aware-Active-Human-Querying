@@ -13,6 +13,10 @@ Run from the repository root of the `project` branch (about 20 CPU-minutes per
 arm and price setting):
     PYTHONPATH=src:. python report/ieee/no_audit_check.py OUT.csv \
         --q 0.32 --v 0.32 --workers 4
+
+With `--start 0.6` the belief starts from that mean instead of the tuned one
+(same strength and window); `wrong_start_b3.csv` holds that run:
+    ... no_audit_check.py OUT.csv --start 0.6 --arms never adaptive
 """
 
 import argparse
@@ -23,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 
 import experiments.final_evaluation as driver
-from experiments.baselines import Baseline, FixedAuditSchedule
+from experiments.baselines import Baseline, BetaBelief, FixedAuditSchedule
 from experiments.protocol import TEST, paired_cluster_bootstrap, per_seed
 from experiments.rollout import RolloutPlanner
 
@@ -39,12 +43,15 @@ ARMS = {
 
 def run(job):
     """One arm on one development stream."""
-    q, v, scenario, seed, arm = job
+    q, v, scenario, seed, arm, start = job
     assert seed in driver.DEVELOPMENT_SEEDS
     config = driver.RunConfig()
     settings = driver.settings_for((q, v), config)
     frozen = driver.reused_choices(MANIFEST, [(q, v)], config)[(q, v)]
     belief = driver.c7_belief(frozen, config)
+    if start is not None:
+        strength = belief.alpha0 + belief.beta0
+        belief = BetaBelief.from_mean(start, strength, belief.window)
     plan_seed = 406_000_000 + TEST * 1_000_000 + scenario.index * 1000 + seed
     mode, every = ARMS[arm]
     planner = RolloutPlanner(
@@ -85,11 +92,12 @@ def main():
     parser.add_argument("--v", type=float, default=0.32)
     parser.add_argument("--seeds", type=int, default=10)
     parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS))
+    parser.add_argument("--start", type=float, help="belief mean at the start")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     assert json.loads(MANIFEST.read_text())["mode"] == "final"
     jobs = [
-        (args.q, args.v, scenario, seed, arm)
+        (args.q, args.v, scenario, seed, arm, args.start)
         for seed in range(args.seeds)
         for scenario in driver.SCENARIOS
         for arm in args.arms

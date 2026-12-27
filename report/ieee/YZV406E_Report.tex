@@ -82,8 +82,9 @@ executions for the robot's steps; and (iii) a paired evaluation against fixed
 and learned reliability baselines on 480 test streams, with criteria fixed
 before the run. H1 and H3 met their criteria and H2 was contradicted. The
 planner cost about a third less than the strongest baselines. That saving comes
-from fewer failed executions and timeouts, not from auditing. All results come
-from simulation.
+from fewer failed executions and timeouts, not from auditing. Audits help in
+another way: in an exploratory check they worked as insurance for B1 when its
+first guess about the person was too low. All results come from simulation.
 
 \section{Related Work}
 \textbf{Asking people for help.} Our primary reference is Banerjee et
@@ -220,16 +221,17 @@ All three choose modules with GraphQuery and stop with Query-Until-Confident,
 which executes once the product of module confidences exceeds .5. It asks at
 least one question at a task's start and after every failed execution.
 \begin{itemize}
-\item \textbf{B0} assumes a fixed $c\in\{1,.9,.8,.7,.6\}$ and never audits.
-\emph{Tuned} B0 is the cheapest value on development streams.
+\item \textbf{B0} assumes a fixed reliability $c$ and never audits. Its $c$ is
+the cheapest of $\{1,.9,.8,.7,.6\}$ on development streams.
 \item \textbf{B1} plugs in the mean of the stationary belief, clipped to
-$[.5,1]$, and audits at each task's start. Its prior mean is tuned B0's value,
-so it differs from tuned B0 only by learning.
-\item \textbf{B2} is B1 with the windowed belief. A \emph{fast} B2 has a weaker
-prior (strength 2, $W=10$).
+$[.5,1]$, and audits at each task's start. Its prior mean is B0's value, so it
+differs from B0 only by learning.
+\item \textbf{B2} is B1 with the windowed belief.
 \end{itemize}
-Two references use hidden information: the best B0 per scenario, and an
-\emph{oracle} that assumes the true $\rho_k$.
+Some tests need a comparison run that is not a method of its own. H1 compares B1
+with the \emph{wrong fixed values}, the other values of $c$. Two references use
+hidden information: the best fixed value per scenario, and an \emph{oracle}
+that assumes the true $\rho_k$.
 
 \subsection{Belief-Aware Rollout (B3)}\label{sec:b3}
 At each step B3 scores Execute, Audit (if an answer qualifies) and up to three
@@ -295,10 +297,10 @@ thus values an audit by its effect on the \emph{rest of the current task}. What
 the audit teaches still reaches later tasks through the belief, but the planner
 does not count that benefit.
 
-\textbf{Variants.} \emph{Adaptive} B3 chooses when to audit; \emph{fixed} B3
-audits on B2's schedule. Both use B2's tuned prior mean and window with prior
-strength 2. Controlled variants use B2's belief, the stationary belief, or the
-belief's mean instead of a sampled $\rho$.
+\textbf{Settings.} B3 uses B2's prior mean and window with prior strength 2. To
+test H3 we also run the same planner on a \emph{fixed audit schedule}, B2's
+audit at each task's start. The controlled tests use B2's belief, the stationary
+belief, or the belief's mean instead of a sampled $\rho$.
 
 \subsection{Implementation}
 The code is Python and extends the authors' simulator~\cite{modular}; new
@@ -339,9 +341,9 @@ Costs & failed execution 1, timeout $\lambda=10$\\
 Prices & $q\in\{.16,.32\}$, $v\in\{.08,.32\}$\\
 Audit pool & unaudited answers, last 5 tasks; at most 3 per task\\
 \midrule
-B0 tuned & $c=.8$ ($q=.16$), $c=.9$ ($q=.32$)\\
+B0 & $c=.8$ ($q=.16$), $c=.9$ ($q=.32$)\\
 B1, B2 & prior mean as B0, strength 10; 1 audit per task\\
-B2 window & $W=5$; fast B2: $W=10$, strength 2\\
+B2 window & $W=5$\\
 \midrule
 B3 search & 16 samples, 8 decisions, 3 query candidates\\
 B3 horizon & current task; prior strength 2 in C7\\
@@ -359,7 +361,7 @@ setting: $20\times6\times4=480$ paired streams. All methods of a seed meet the
 same graphs and the same random draws for answer errors and audit selection.
 
 In \emph{end-to-end} runs each method buys its own audits, as a deployed robot
-would. In \emph{controlled} runs a collector, which queries like tuned B0 and
+would. In \emph{controlled} runs a collector, which queries like B0 and
 audits like B1, runs first; every method then reads the same audit results and
 neither audits nor pays for audits. This separates how information is used from
 which information is collected. Table~\ref{tab:contrasts} lists the
@@ -375,12 +377,12 @@ comparisons.
 \toprule
 & For & First $-$ second method & Run\\
 \midrule
-C1 & H1 & B1 $-$ tuned B0 & end-to-end\\
-C2 & H1 & B1 $-$ each fixed B0 & end-to-end\\
-C3 & H1 & B1 $-$ best B0; B1 $-$ oracle & end-to-end\\
+C1 & H1 & B1 $-$ B0 & end-to-end\\
+C2 & H1 & B1 $-$ each other fixed value & end-to-end\\
+C3 & H1 & B1 $-$ best fixed value; $-$ oracle & end-to-end\\
 C4, C5 & H2 & B2 $-$ B1 & controlled; end-to-end\\
-C6 & H2 & windowed $-$ stationary B3 & controlled\\
-C7 & H3 & adaptive $-$ fixed B3 & end-to-end\\
+C6 & H2 & B3, windowed $-$ stationary belief & controlled\\
+C7 & H3 & B3 $-$ B3 on the fixed schedule & end-to-end\\
 C8 & H3 & B3 $-$ B2 & controlled\\
 C9 & H3 & sampled $\rho$ $-$ mean (B3) & controlled\\
 C10 & -- & C1, C4 under Workload-Aware & both\\
@@ -410,9 +412,9 @@ Each hypothesis is decided in one price setting, chosen on development data and
 fixed before the final run. All other cells are description.
 \begin{itemize}
 \item \textbf{H1} ($q=.32$, $v=.08$) is supported if, in at least one scenario,
-B1 is cheaper than a \emph{plausible} wrong B0 (C2 below 0), and if in every
-scenario B1's cost beyond its audit spend exceeds tuned B0's by less than .5
-(C1). A plausible value is not 1, differs from tuned B0's and is within .2 of
+B1 is cheaper than a \emph{plausible} wrong fixed value (C2 below 0), and if in
+every scenario B1's cost beyond its audit spend exceeds B0's by less than .5
+(C1). A plausible value is not 1, differs from B0's and is within .2 of
 the true reliability. Audit spend includes the price and, in tasks that time
 out, one failed execution per audit, since the audit took a step. H1 is contradicted if no such C2 is below 0
 or if C1 is above $+.5$ in some scenario.
@@ -446,7 +448,7 @@ uniformly from the last five tasks cut this gap below 4 points.
 
 \subsection{Development of B3}\label{sec:dev}
 \textbf{A first version that failed.} Our first planner cost 10.8 per task,
-against 5.4 for tuned B0, and timed out in 27\% of tasks. Decision traces
+against 5.4 for B0, and timed out in 27\% of tasks. Decision traces
 showed two causes. After a failed execution it executed again with unchanged
 outputs, because every simulated future was drawn afresh and ignored the
 failure. And when all query gains tied, it asked about modules the robot was
@@ -457,12 +459,12 @@ prepared fallback planner was not needed.
 
 \textbf{Horizon and prior.} On five development seeds at $q=.16$ we compared
 horizons of 1, 2 and 4 tasks and prior strengths 2 and 10
-(Table~\ref{tab:horizon}). One task with strength 2 was cheapest for adaptive
-B3, at half the computation of two tasks. The fixed arm preferred strength 10,
-so our choice favors the adaptive arm: with strength 10, no C7 interval was
+(Table~\ref{tab:horizon}). One task with strength 2 was cheapest for B3,
+at half the computation of two tasks. On the fixed schedule strength 10 was
+cheaper, so our choice favors choosing the audit times: with strength 10, no C7 interval was
 below zero. On seeds 5--9, which this choice did not use, C7 at $v=.32$ was
 $-0.30$ and $-0.33$. Planning further ahead should make audits look more
-valuable, but it did not lower adaptive B3's cost at strength 2, and lowered it
+valuable, but it did not lower B3's cost at strength 2, and lowered it
 by at most .11 at strength 10.
 
 \begin{table}[t]
@@ -474,7 +476,7 @@ by at most .11 at strength 10.
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}ccrrrrc@{}}
 \toprule
-& & \multicolumn{2}{c}{Adaptive} & \multicolumn{2}{c}{Fixed} & CPU s\\
+& & \multicolumn{2}{c}{B3} & \multicolumn{2}{c}{Fixed schedule} & CPU s\\
 Horizon & Strength & $v=.08$ & $v=.32$ & $v=.08$ & $v=.32$ & per task\\
 \midrule
 1 & 2 & \textbf{3.02} & \textbf{2.85} & 3.05 & 3.29 & 1.0--1.3\\
@@ -509,14 +511,10 @@ $(q,v)$; success and timeout rates over all 24 cells.}\label{tab:methods}
 & (.16, & (.16, & (.32, & (.32, & Suc- & Time-\\[-1pt]
 Method & .08) & .32) & .08) & .32) & cess & outs\\
 \midrule
-B0, tuned & 4.68 & 4.68 & 6.14 & 6.14 & .91 & .09\\
-B0, best (reference) & 4.62 & 4.62 & 6.14 & 6.14 & .91 & .09\\
-Oracle (reference) & 5.07 & 5.07 & 7.09 & 7.09 & .85 & .15\\
+B0 & 4.68 & 4.68 & 6.14 & 6.14 & .91 & .09\\
 B1 & 4.84 & 5.08 & 6.19 & 6.42 & .91 & .09\\
 B2 & 4.74 & 4.97 & 6.18 & 6.42 & .91 & .09\\
-B2, fast & 5.53 & 5.77 & 7.06 & 7.29 & .84 & .16\\
-B3, fixed audits & \textbf{2.98} & 3.22 & \textbf{4.06} & 4.30 & .96 & .04\\
-B3, adaptive audits & 3.22 & \textbf{3.03} & 4.51 & \textbf{4.07} & .95 & .05\\
+B3 & \textbf{3.22} & \textbf{3.03} & \textbf{4.51} & \textbf{4.07} & .95 & .05\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -524,13 +522,13 @@ B3, adaptive audits & 3.22 & \textbf{3.03} & 4.51 & \textbf{4.07} & .95 & .05\\
 \begin{table*}[t]
 \centering
 \caption{The hypothesis tests by scenario: difference in cost per task with its
-95\% interval. C2 is against the plausible wrong B0 shown; C6 uses the tasks
+95\% interval. C2 is against the plausible wrong fixed value shown; C6 uses the tasks
 after the change in the four change scenarios.}\label{tab:tests}
 \footnotesize
 \begin{tabular}{@{}lllll@{}}
 \toprule
 & H1 ($q=.32$, $v=.08$) & H1: C1 beyond & H2 ($q=.16$): C6, & H3 ($q=v=.32$): C7,\\
-Scenario & C2, B1 $-$ wrong B0 & audit spend & windowed $-$ stationary & adaptive $-$ fixed\\
+Scenario & C2, B1 $-$ wrong value & audit spend & windowed $-$ stationary & B3 $-$ fixed schedule\\
 \midrule
 Constant .9 & $-0.42$ [$-0.49$, $-0.34$] (.7) & $-0.00$ [$-0.00$, $+0.00$] & $+0.09$ [$+0.04$, $+0.14$] & $-0.27$ [$-0.38$, $-0.16$]\\
 Constant .7 & $-1.95$ [$-2.48$, $-1.39$] (.6) & $+0.09$ [$-0.19$, $+0.38$] & $-0.11$ [$-0.26$, $+0.05$] & $-0.14$ [$-0.50$, $+0.17$]\\
@@ -554,21 +552,53 @@ differences ($\pm.5$).}
 \label{fig:contrasts}
 \end{figure*}
 
-\subsection{H1: Learned against Fixed Reliability}
-B1 was cheaper than a plausible wrong B0 in all six scenarios, and its cost
+\subsection{H1: Learned against Fixed Reliability}\label{sec:h1}
+B1 was cheaper than a plausible wrong fixed value in all six scenarios, and its cost
 beyond audit spend stayed within the .5 margin everywhere (largest upper end
 $+0.38$). \textbf{H1 is supported} in its price setting. Elsewhere the benefit
-is weaker. At $q=.16$, B1 beat a plausible wrong B0 in only two scenarios for
+is weaker. At $q=.16$, B1 beat a plausible wrong value in only two scenarios for
 $v=.08$ and in none for $v=.32$, and its cost beyond audit spend left the margin
 after the drift (upper end $+0.63$).
 
-Learning did not beat a \emph{well-tuned} value. Pooled over the scenarios, B1
-cost as much as tuned B0 in H1's setting ($+0.05$ [$-0.01$, $+0.12$]) and more
+Learning did not beat B0's \emph{well-chosen} value. Pooled over the scenarios, B1
+cost as much as B0 in H1's setting ($+0.05$ [$-0.01$, $+0.12$]) and more
 in the other three ($+0.16$, $+0.29$ and $+0.40$, all above zero). B1 also
-starts from tuned B0's value, so its win over a wrong B0 comes largely from a
-good prior: in H1's setting tuned B0 beat B0(.7) by .82 without any audit, B1 by
-.77. Whether audits can correct a \emph{wrong} prior remains untested. Against
-B0(1), a fully trusted person, B1 saved 7.5--8.1 per task.
+starts from B0's value, so its win over a wrong value comes largely from a
+good prior: in H1's setting B0 beat a fixed .7 by .82 without any audit, B1 by
+.77. Against $c=1$, a fully trusted person, B1 saved 7.5--8.1 per task.
+
+\textbf{Audits as insurance against a bad start.} The final test cannot show
+whether audits correct a \emph{wrong} prior. After it we checked this on ten
+\emph{development} seeds. B0 and B1 start from the same value; B0 keeps it, while
+B1 audits and learns (Table~\ref{tab:start}). A start of .6 is too low for most
+tasks: B0 then asks 21--22 questions per task, B1 about half as many. B1 was
+cheaper in all four price settings, by about 2 per task at $q=.32$. From .8 or .9
+the audits changed the cost by $-.14$ to $+.32$. Audits thus act like insurance:
+they cost a little when the first guess is good and avoid a large loss when it is
+too low, above all when questions are expensive. A weaker prior (strength 2) gave
+the same picture from .6, but cost more from .8 and .9 (up to $+.61$).
+Insurance does not replace a good guess: B0 at .9, without audits, was still
+cheaper than B1 from .6.
+
+\begin{table}[t]
+\centering
+\caption{Exploratory check on development seeds 0--9: B0 and B1 from the same
+start value. Cost per task; $^\circ$ marks intervals that include 0.}
+\label{tab:start}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{B0} & \multicolumn{4}{c}{B1 $-$ B0 at $(q,v)$}\\
+Start & $q{=}.16$ & $q{=}.32$ & (.16, .08) & (.16, .32) & (.32, .08) & (.32, .32)\\
+\midrule
+.6 & 5.57 & 8.80 & $\mathbf{-0.61}$ & $\mathbf{-0.37}$ & $\mathbf{-2.19}$ & $\mathbf{-1.95}$\\
+.7 & 4.93 & 6.80 & $-0.14$ & $+0.09^\circ$ & $-0.44$ & $-0.21$\\
+.8 & 4.67 & 6.13 & $+0.08^\circ$ & $+0.32$ & $+0.03^\circ$ & $+0.27$\\
+.9 & 4.96 & 6.13 & $-0.14^\circ$ & $+0.10^\circ$ & $+0.07$ & $+0.30$\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 Knowing the true reliability did not help either. In H1's setting B1 was .91
 [.78, 1.04] cheaper than the oracle, and in no setting was it clearly costlier.
@@ -590,24 +620,27 @@ more, and more tasks reach the step limit: timeouts make up $+0.22$ of the
 $+0.31$ (Fig.~\ref{fig:recovery}). \emph{A better estimate did not lead to
 better decisions.} Our pilot had shown this for the price-blind rule; we had
 expected B3, which weighs prices, to avoid it. The baselines agree: B2 and B1 differed by at most .12 on
-average, and the fast B2 was clearly worse.
+average, and a B2 that changes its estimate faster (prior strength 2, $W=10$)
+cost .8 to .9 more per task than B2.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/recovery.pdf}
-\caption{Controlled B3 at $q=.16$ with the windowed and the stationary belief:
+\caption{Controlled B3 at $q=.16$ with the windowed (recent audits) and the stationary
+belief (all audits):
 cost per task, mean over 20 seeds, five-task moving mean. Dashed: the change.}
 \label{fig:recovery}
 \end{figure}
 
 \subsection{H3: When to Audit}
-At $q=v=.32$ adaptive B3 cost .23 less than fixed B3, with equal success
+At $q=v=.32$ B3 cost .23 less than the same planner on the fixed schedule,
+with equal success
 ($-.001$ [$-.006$, $+.004$]). \textbf{H3 is supported.} The effect is small. It
 depends on the audit price: C7 was also negative at $q=.16$, $v=.32$ ($-0.18$)
 but positive at $v=.08$ ($+0.24$ and $+0.45$), where the planner bought about
 2.5 audits per task and each used up a step.
 
-\textbf{Timing or fewer audits?} Adaptive B3 bought .62 audits per task instead
+\textbf{Timing or fewer audits?} B3 bought .62 audits per task instead
 of .98. Without the audits' price the saving is $-0.11$ [$-0.24$, $+0.01$] and
 no longer clearly below zero. C7 alone therefore cannot tell better timing from
 fewer audits. After the final test we checked this on ten \emph{development}
@@ -621,10 +654,10 @@ part of the frozen test.}\label{tab:noaudit}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrl@{}}
 \toprule
-B3 with & Audits & Cost & Adaptive $-$ this arm\\
+B3 with & Audits & Cost & B3 $-$ this run\\
 \midrule
 no audits & 0 & \textbf{3.59} & $+0.38$ [$+0.26$, $+0.50$]\\
-adaptive audits & .61 & 3.98 & --\\
+audits when it chooses (B3) & .61 & 3.98 & --\\
 an audit every second task & .48 & 4.01 & $-0.03$ [$-0.15$, $+0.09$]\\
 an audit every task & .98 & 4.36 & $-0.38$ [$-0.50$, $-0.28$]\\
 \bottomrule
@@ -632,14 +665,21 @@ an audit every task & .98 & 4.36 & $-0.38$ [$-0.50$, $-0.28$]\\
 \end{table}
 
 A sparser fixed schedule did as well as the planner, and B3 \emph{without any
-audits} was cheapest. Its mean was also below both B3 arms of our development
-runs on the same seeds in the other three price settings. So H3 holds against the schedule we fixed in advance, but the gain
+audits} was cheapest. Its mean was also below both B3 runs of our development
+data on the same seeds in the other three price settings. So H3 holds against the schedule we fixed in advance, but the gain
 probably comes from auditing less, not from auditing at better times. Two
 reasons are plausible. The prior mean was tuned on streams with the same
 scenarios, so audits had little to add: the belief's mean error was .11 with
-adaptive audits and .12 without. And a one-task horizon cannot see what an
-audit is worth later. Audits may still pay for a person about whom no such data
-exist.
+B3's audits and .12 without. And a one-task horizon cannot see what an
+audit is worth later.
+
+\textbf{A bad start.} We therefore also started B3 from .6 instead of .9, on the same
+seeds and prices. Its cost rose to 4.97 with audits and 4.91 without them
+(difference $+0.06$ [$-0.11$, $+0.25$]). The audits improved the estimate (mean
+error .13 against .18) but not the cost. The insurance that B1 got from audits
+(Section~\ref{sec:h1}) thus did not carry over to B3. A possible reason is that
+B3 already weighs the price of a question and the steps left, so a low estimate
+hurts it less than B0.
 
 \subsection{Why the Planner Is Cheaper}
 With the same audits, B3 cost 1.93 [1.76, 2.08] and 2.32 [2.20, 2.44] less than
@@ -665,8 +705,8 @@ task costs about 31, a solved one 3. We found two loops:
 \begin{itemize}
 \item \textbf{Execution loop} (B0--B2). A wrong answer is trusted, and the robot
 alternates about 25 questions with 15 failed executions. In one task B1 failed
-15 times where tuned B0 needed three questions; elsewhere the roles swap.
-\item \textbf{Query loop} (oracle, fast B2, B3). With a low assumed reliability
+15 times where B0 needed three questions; elsewhere the roles swap.
+\item \textbf{Query loop} (oracle, B3). With a low assumed reliability
 the robot is never confident enough and asks about 34 questions. The oracle
 times out in 66\% of tasks at reliability .6, B3 in 18\%.
 \end{itemize}
@@ -674,9 +714,11 @@ The label gap stayed between .2 and 2.7 points, so audit selection hardly
 biased the belief.
 
 \subsection{Implications}
-Our results suggest three lessons for robots that ask people for help. First, if
-development data from similar users exist, a tuned fixed reliability is hard to
-beat, and audits may not repay their price. Second, evidence that the robot gets
+Our results suggest three lessons for robots that ask people for help. First,
+audits are best seen as insurance. If development data from similar users exist,
+a well-chosen fixed reliability is hard to beat, and audits may not repay their
+price. Without such data, and with a stopping rule that ignores prices, audits
+limit the loss from a first guess that is too low. Second, evidence that the robot gets
 for free, such as its own failed executions, should be used before it pays for
 information about the person. Third, a better estimate of the person helps only
 if the decision rule uses it well: when the estimate falls, a robot that keeps
@@ -686,8 +728,9 @@ asking can spend more than it gains.
 We simulate one person and a perfect checker, and assume independent errors and
 calibrated confidences, so the results may not carry over to real users. They
 cover graphs of AND gates only. Each hypothesis is decided in one price setting
-with unadjusted intervals, and after a drop to .6 or a drift 20 seeds leave intervals of about $\pm.6$ to $\pm.7$. B1--B3 all start from a tuned
-prior mean. H1's margin and its charge for audit steps were
+with unadjusted intervals, and after a drop to .6 or a drift 20 seeds leave intervals of about $\pm.6$ to $\pm.7$. In the final test
+B1--B3 all start from a tuned prior mean; other starts were tried only in
+exploratory checks on development seeds, for B3 only .6 at $q=v=.32$. H1's margin and its charge for audit steps were
 added to our proposal's wording after the development runs, before the final
 run; without them, net of the audit price alone, H1's conclusion is the same.
 B3's results hold for $\lambda=10$ only.
@@ -695,7 +738,9 @@ B3's results hold for $\lambda=10$ only.
 \section{Conclusion and Future Work}
 We studied when a modular robot should execute, ask or audit when the person's
 reliability is hidden and may change. Learning the reliability from audits, from
-a tuned prior, beat a wrong fixed value but not a well-tuned one. Forgetting old audits tracked changes faster, yet raised the cost after a
+a tuned prior, beat a wrong fixed value but not a well-tuned one. In an
+exploratory check audits were insurance for B1: they saved up to about 2 per task
+when its first guess was too low, and rarely paid off when it was good. Forgetting old audits tracked changes faster, yet raised the cost after a
 drop, because the robot then asked more. Choosing when to audit beat a fixed
 schedule when audits were expensive, but an exploratory check suggests that
 auditing less, or not at all, does as well or better. The clearest gain, about a
@@ -704,9 +749,9 @@ failed executions as evidence.
 
 Three directions follow. First, a stopping rule that weighs the price of the
 next question against the steps left could break the query loops; tasks that
-time out still make up over a quarter of B3's cost. Second, audits should be valued over many tasks and tested with
-an uninformed prior, against a method that never audits; this would show when
-they are worth buying at all. Third, the assumptions should be relaxed: OR and
+time out still make up over a quarter of B3's cost. Second, audits should be valued over many tasks, and their
+role as insurance should be tested on new seeds, also for a planner such as B3, where we
+did not see it. Third, the assumptions should be relaxed: OR and
 mixed graphs, reliability that differs between modules, an imperfect checker,
 and finally a study with real people.
 
