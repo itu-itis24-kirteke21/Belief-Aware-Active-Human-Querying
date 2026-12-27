@@ -103,7 +103,9 @@ def test_replay_methods_on_history_returns_all_four_methods() -> None:
         session.history, session.q, session.v, session.prior, session.seed
     )
     assert [r["Method"] for r in rows] == ["B0", "B1", "B2", "B3"]
-    assert all(isinstance(r["Cost / task"], float) and r["Cost / task"] >= 0 for r in rows)
+    assert all(
+        isinstance(r["Cost / task"], float) and r["Cost / task"] >= 0 for r in rows
+    )
 
 
 def test_windowed_belief_drops_old_audits_after_window() -> None:
@@ -134,39 +136,39 @@ def test_streamlit_app_end_to_end_interactive_feeding_and_mode_switches() -> Non
         "Interactive feeding",
     ]
 
-    # Switch to Interactive feeding and verify initial render.
+    # Switch to Interactive feeding and verify initial render (ECharts + 4 KPI cards).
     exp_radio.set_value("Interactive feeding").run()
     assert not at.exception
     assert any("Interactive robot-assisted feeding" in t.value for t in at.title)
-    assert len(at.metric) == 5
+    assert len(at.metric) == 4
+    assert len(at.echarts_chart) == 2
+    dag_spec = at.echarts_chart[0].spec
+    assert dag_spec["series"][0]["type"] == "graph"
+    assert len(dag_spec["series"][0]["data"]) == 10
 
     # Click Wrong answer once, then Correct answer once, then Auto-finish Task 1.
-    wrong_btn = next(b for b in at.button if "Give wrong answer" in b.label)
-    wrong_btn.click().run()
+    at.button(key="feed_btn_wrong").click().run()
     assert not at.exception
-    right_btn = next(b for b in at.button if "Give correct answer" in b.label)
-    right_btn.click().run()
+    at.button(key="feed_btn_correct").click().run()
     assert not at.exception
     if not any("Next feeding task" in b.label for b in at.button):
-        auto_btn = next(b for b in at.button if "Auto-finish task" in b.label)
-        auto_btn.click().run()
+        at.button(key="feed_btn_auto").click().run()
         assert not at.exception
 
     # Advance to Task 2, finish it, and run B0-B3 comparison.
-    next_btn = next(b for b in at.button if "Next feeding task" in b.label)
-    next_btn.click().run()
+    at.button(key="feed_btn_next").click().run()
     assert not at.exception
-    auto_btn = next(b for b in at.button if "Auto-finish task" in b.label)
-    auto_btn.click().run()
+    at.button(key="feed_btn_auto").click().run()
     assert not at.exception
-    cmp_btn = next(b for b in at.button if "Run B0–B3 comparison" in b.label)
-    cmp_btn.click().run()
+    at.button(key="feed_btn_compare").click().run()
     assert not at.exception
     assert len(at.dataframe) >= 2
+    assert (
+        len(at.echarts_chart) == 3
+    )  # DAG + Beta belief + multi-task reliability track
 
     # Switch to B2 (windowed), give 2 wrong answers, finish Task 1, advance to Task 2 -> Audit reveal!
-    policy_box = at.sidebar.selectbox[0]
-    policy_box.set_value("B2").run()
+    at.sidebar.segmented_control(key="feed_method").set_value("B2").run()
     assert not at.exception
     for _ in range(2):
         btn = next((b for b in at.button if "Give wrong answer" in b.label), None)
@@ -174,23 +176,20 @@ def test_streamlit_app_end_to_end_interactive_feeding_and_mode_switches() -> Non
             btn.click().run()
             assert not at.exception
     if not any("Next feeding task" in b.label for b in at.button):
-        auto_btn = next(b for b in at.button if "Auto-finish task" in b.label)
-        auto_btn.click().run()
+        at.button(key="feed_btn_auto").click().run()
         assert not at.exception
-    next_btn = next(b for b in at.button if "Next feeding task" in b.label)
-    next_btn.click().run()
+    at.button(key="feed_btn_next").click().run()
     assert not at.exception
-    assert any("Audit reveal:" in m.value for m in at.markdown)
+    alerts = [a.value for a in at.warning] + [a.value for a in at.success]
+    assert any("Audited Task 1" in msg for msg in alerts)
 
     # Toggle hidden truth off and back on.
-    truth_toggle = at.sidebar.toggle[0]
-    truth_toggle.set_value(False).run()
+    at.sidebar.toggle(key="feed_truth").set_value(False).run()
     assert not at.exception
-    truth_toggle.set_value(True).run()
+    at.sidebar.toggle(key="feed_truth").set_value(True).run()
     assert not at.exception
 
     # Verify Fetch physics still renders cleanly.
     at.sidebar.radio[0].set_value("Fetch physics").run()
     assert not at.exception
     assert any("Fetch grasp and lift" in t.value for t in at.title)
-
