@@ -575,8 +575,7 @@ tasks: B0 then asks 21--22 questions per task, B1 about half as many. B1 was
 cheaper in all four price settings, by about 2 per task at $q=.32$. From .8 or .9
 the audits changed the cost by $-.14$ to $+.32$. Audits thus act like insurance:
 they cost a little when the first guess is good and avoid a large loss when it is
-too low, above all when questions are expensive. A weaker prior (strength 2) gave
-the same picture from .6, but cost more from .8 and .9 (up to $+.61$).
+too low, above all when questions are expensive. A weaker prior (strength 2) gave a similar picture from .6, but cost more from .8 and .9 (up to $+.61$).
 Insurance does not replace a good guess: B0 at .9, without audits, was still
 cheaper than B1 from .6.
 
@@ -699,6 +698,25 @@ needs about 1\,s of CPU time per task, the baselines .04\,s.
 \label{fig:breakdown}
 \end{figure}
 
+\subsection{A Physical Pilot}\label{sec:fetch}
+After the final test we also tried audits outside the Boolean benchmark, in the
+Fetch pick-and-place environment~\cite{fetch}, simulated with
+MuJoCo~\cite{mujoco}. The robot must lift a cube by 10\,cm. A synthetic sensor,
+right with probability .75, and a synthetic person suggest where the cube is; a
+simple rule, not B3, then asks again or executes. Three arms meet the same
+scenes. Arm A audits one old answer per task and learns from it, arm B pays for
+the same audit but ignores the result, and arm C never audits. We ran eight seeds
+with 24 tasks per stream at $q=v=.32$, with reliability constant at .9 or
+dropping to .7, and with start values .6 and .9 (prior strength 2).
+
+\emph{Audits did not repay their price here.} A cost .22 to .38 more per task
+than C in all four cases, with every interval above 0. At least 98\% of tasks
+succeeded with 1.1 to 1.3 questions on average, so there was little to save, even
+from the low start. The audit's information alone (A $-$ B) lowered the cost
+clearly in one case only, constant .9 from a start of .6 ($-0.09$ [$-0.22$,
+$-0.01$]). The pilot is small and exploratory, but it limits the insurance
+argument: audits need tasks in which a wrong estimate is expensive.
+
 \subsection{Failure Analysis}
 About half of B0--B2's cost comes from the 9\% of tasks that time out; such a
 task costs about 31, a solved one 3. We found two loops:
@@ -726,8 +744,8 @@ asking can spend more than it gains.
 
 \subsection{Limitations}
 We simulate one person and a perfect checker, and assume independent errors and
-calibrated confidences, so the results may not carry over to real users. They
-cover graphs of AND gates only. Each hypothesis is decided in one price setting
+calibrated confidences, so the results may not carry over to real users. The main results cover graphs of AND gates only, and the physical pilot also
+uses a synthetic person and sensor. Each hypothesis is decided in one price setting
 with unadjusted intervals, and after a drop to .6 or a drift 20 seeds leave intervals of about $\pm.6$ to $\pm.7$. In the final test
 B1--B3 all start from a tuned prior mean; other starts were tried only in
 exploratory checks on development seeds, for B3 only .6 at $q=v=.32$. H1's margin and its charge for audit steps were
@@ -740,7 +758,8 @@ We studied when a modular robot should execute, ask or audit when the person's
 reliability is hidden and may change. Learning the reliability from audits, from
 a tuned prior, beat a wrong fixed value but not a well-tuned one. In an
 exploratory check audits were insurance for B1: they saved up to about 2 per task
-when its first guess was too low, and rarely paid off when it was good. Forgetting old audits tracked changes faster, yet raised the cost after a
+when its first guess was too low, and rarely paid off when it was good. In a small
+physical pilot, where most tasks were easy, they did not pay off. Forgetting old audits tracked changes faster, yet raised the cost after a
 drop, because the robot then asked more. Choosing when to audit beat a fixed
 schedule when audits were expensive, but an exploratory check suggests that
 auditing less, or not at all, does as well or better. The clearest gain, about a
@@ -753,7 +772,8 @@ time out still make up over a quarter of B3's cost. Second, audits should be val
 role as insurance should be tested on new seeds, also for a planner such as B3, where we
 did not see it. Third, the assumptions should be relaxed: OR and
 mixed graphs, reliability that differs between modules, an imperfect checker,
-and finally a study with real people.
+a physical task that is hard enough for B3 to matter, and
+finally a study with real people.
 
 \section{Team Roles and Individual Contributions}
 We divided the work by hypothesis, as planned in our proposal. Each member was
@@ -784,6 +804,9 @@ Final test run & A & I, F\\
 Analysis of H1 (C1--C3) & F & --\\
 Analysis of H2 (C4--C6, C10) & A & --\\
 Analysis of H3 (C7--C9) & I & --\\
+Exploratory check without audits & A & --\\
+Exploratory check of start values & F & --\\
+Physical Fetch pilot and its demo & I & --\\
 Failure analysis, report, presentation & all & --\\
 \bottomrule
 \end{tabular}
@@ -798,6 +821,7 @@ failed executions, and the new reference rule.
 \item Comparison of the repaired B3 with B2 (C8) and the decision not to use the
 fallback; horizon and prior tests, with Alperen; B3's computation time.
 \item Analysis of C7--C9, the H3 results, and the failure analysis of B3.
+\item Physical Fetch pilot (\code{fetch\_abc.py}) and its page in the demo.
 \end{itemize}
 
 \textbf{Furkan K{\i}rteke: H1 and the simulator.}
@@ -809,7 +833,7 @@ combine answers.
 \item Audit-only fallback planner, label-gap report, review of the freeze, and
 the live demo.
 \item Analysis of C1--C3, the H1 results, and the failure analysis of the fixed
-and learned baselines.
+and learned baselines; the check of start values (Table~\ref{tab:start}).
 \end{itemize}
 
 \textbf{Alperen Sa\u{g}lam: H2, baselines and protocol.}
@@ -821,8 +845,8 @@ controlled runs, and the paired bootstrap.
 belief, and the uniform draw that replaced it.
 \item Timeout sensitivity and Workload-Aware control; price settings and freeze,
 with \.{I}brahim; the final test run.
-\item Analysis of C4--C6 and C10, the H2 results, the statistics, and the
-failure analysis of the windowed belief.
+\item Analysis of C4--C6 and C10, the H2 results, the statistics, and the failure analysis of the windowed belief; the check without audits
+(Table~\ref{tab:noaudit}).
 \end{itemize}
 
 \textbf{Shared work.} We made the design decisions together, including the
@@ -849,6 +873,13 @@ history alone does not show this division.
 \bibitem{huan} X. Huan and Y. M. Marzouk, ``Sequential Bayesian optimal experimental design via approximate dynamic programming,'' arXiv:1604.08320, 2016.
 \bibitem{rollout} D. P. Bertsekas and D. A. Casta\~non, ``Rollout algorithms for stochastic scheduling problems,'' J. Heuristics, vol. 5, no. 1, pp. 89--108, 1999.
 \bibitem{window} A. Garivier and E. Moulines, ``On upper-confidence bound policies for switching bandit problems,'' in Proc. Int. Conf. Algorithmic Learning Theory (ALT), 2011, pp. 174--188.
+\bibitem{fetch} M. Plappert et al., ``Multi-goal reinforcement learning:
+Challenging robotics environments and request for research,'' arXiv:1802.09464,
+2018.
+\bibitem{mujoco} E. Todorov, T. Erez, and Y. Tassa, ``MuJoCo: A physics engine
+for model-based control,'' in Proc. IEEE/RSJ Int. Conf. Intelligent Robots
+and Systems (IROS), 2012, pp. 5026--5033.
+
 \end{thebibliography}
 
 \end{document}

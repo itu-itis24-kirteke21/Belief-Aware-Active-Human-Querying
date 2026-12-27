@@ -1681,3 +1681,26 @@ settles the driver change that D31 left open.
 - **Status:** agreed with Furkan, 2026-12-27 (pending team).
 - **Evidence:** `report/ieee/wrong_start_check.csv`,
   `report/ieee/wrong_start_b3.csv`, `report/ieee/`, `slides/`.
+
+## D54. The physical Fetch pilot in the report, and one set of names (2026-12-27)
+
+- **Context.** `experiments/fetch_abc.py` and its results (`2c4942a`, İbrahim)
+  were in the repository but not in the report or in this log. Its result
+  bears on D53: audits did not pay off there, even from a low start.
+- **Decision.**
+  1. The report has a short section on the pilot, and names it in the
+     limitations, the conclusion and the contributions. The slides have a
+     backup slide.
+  2. **Result.** With audits (arm A) a task cost 0.22 to 0.38 more than without
+     them (arm C) in all four cases, with every interval above 0. The audit's
+     information alone (A - B) lowered the cost clearly in one case,
+     constant 0.9 from a start of 0.6: -0.09 [-0.22, -0.01]. At least 98% of
+     tasks succeeded, so there was little to save.
+  3. The report lists the exploratory checks among the contributions: without
+     audits (Alperen), start values (Furkan), Fetch pilot (İbrahim).
+  4. The slides now use the method names of D52.
+- **Check:** a rerun of the pilot on another computer gave the recorded
+  `summary.json` exactly.
+- **Status:** prepared by Alperen, 2026-12-27. İbrahim and Furkan have not
+  reviewed it yet.
+- **Evidence:** `docs/fetch_abc/`, `report/ieee/`, `slides/`.

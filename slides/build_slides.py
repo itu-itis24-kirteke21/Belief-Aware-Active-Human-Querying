@@ -3,11 +3,12 @@
 Run from the repository root of the `project` branch:
     python slides/build_slides.py
 
-Charts are drawn from docs/final_evaluation/final/,
+Charts are drawn from docs/final_evaluation/final/, docs/fetch_abc/,
 report/ieee/no_audit_check.csv and report/ieee/wrong_start_check.csv; no policy
 is rerun.
 """
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -209,7 +210,7 @@ def no_audit_chart():
     cost = t.groupby("method")["cost"].mean()
     names = {
         "never": "No audits",
-        "adaptive": "Adaptive",
+        "adaptive": "When B3 chooses",
         "fixed-every-2": "Every second task",
         "fixed": "Every task",
     }
@@ -235,18 +236,16 @@ def start_chart():
 
 
 BREAK = [
-    ("B0-tuned", "B0, tuned"),
+    ("B0-tuned", "B0"),
     ("B1", "B1"),
     ("B2", "B2"),
-    ("oracle", "Oracle"),
-    ("B3-fixed", "B3, fixed audits"),
-    ("B3-adaptive", "B3, adaptive audits"),
+    ("B3-adaptive", "B3"),
 ]
 
 
 def breakdown_chart():
     t = tasks[tasks["run"] == "end-to-end"]
-    w, left, vmax, step, thick = 660, 170, 6.6, 58, 24
+    w, left, vmax, step, thick = 660, 70, 6.6, 74, 30
     out = []
     parts = [
         ("query_cost", 1, BLUE, "questions"),
@@ -313,6 +312,41 @@ def scenario_chart():
     return '<div class="minis">' + "".join(cells) + "</div>"
 
 
+CONTRASTS = {
+    "C1": "C1: B1 − B0",
+    "C2": "C2: B1 − fixed value .7",
+    "C3": "C3: B1 − oracle",
+    "C4": "C4: B2 − B1, controlled*",
+    "C5": "C5: B2 − B1, end to end*",
+    "C6": "C6: B3, windowed − all audits*",
+    "C7": "C7: B3 − fixed schedule",
+    "C8": "C8: B3 − B2, controlled",
+    "C9": "C9: B3, sampled ρ − mean",
+}
+
+
+def fetch_table():
+    data = json.loads((ROOT / "docs/fetch_abc/summary.json").read_text())["results"]
+    names = {"stationary_090": "Constant .9", "drop_090_to_070": "Drop .9 to .7"}
+    get = {(r["scenario"], r["prior"], r["arm"]): r for r in data}
+    body = ""
+    for key, name in names.items():
+        for prior in (0.6, 0.9):
+            cells = "".join(
+                f"<td>{get[key, prior, arm]['cost']:.2f}</td>" for arm in "ABC"
+            )
+            for pair in ("A-B", "A-C"):
+                d = get[key, prior, pair]["cost"]
+                cells += f"<td>{interval((d['mean'], d['low'], d['high']))}</td>"
+            start = dot(prior).rstrip("0")
+            body += f"<tr><th>{name}, start {start}</th>{cells}</tr>"
+    return (
+        '<table class="nums"><thead><tr><th>Reliability</th><td>A: audit, learn</td>'
+        "<td>B: audit, ignore</td><td>C: no audit</td><td>A − B</td><td>A − C</td>"
+        f"</tr></thead><tbody>{body}</tbody></table>"
+    )
+
+
 def contrasts_panels():
     data = pd.read_csv(FINAL / "analysis/contrasts_figure.csv")
     panels = []
@@ -320,7 +354,7 @@ def contrasts_panels():
         items = []
         for _, r in rows.iterrows():
             t = (r["mean_diff"], r["low"], r["high"])
-            name = " ".join(r["label"].split()) if i == 0 else ""
+            name = CONTRASTS[r["contrast"]] if i == 0 else ""
             items.append((name, [(*t, polarity(t), 0)], ""))
         label_w = 272 if i == 0 else 6
         chart = forest(
@@ -339,14 +373,14 @@ def cost_table():
     rate = e.groupby("method")[["success", "timed_out"]].mean()
     cost = e.groupby(["method", "q", "v"])["cost"].mean()
     names = [
-        ("B0-tuned", "B0, tuned"),
-        ("B0-best", "B0, best per scenario (reference)"),
-        ("oracle", "Oracle, true reliability (reference)"),
+        ("B0-tuned", "B0"),
+        ("B0-best", "Best fixed value (reference)"),
+        ("oracle", "Oracle (reference)"),
         ("B1", "B1"),
         ("B2", "B2"),
-        ("B2-adaptive", "B2, fast"),
-        ("B3-fixed", "B3, fixed audits"),
-        ("B3-adaptive", "B3, adaptive audits"),
+        ("B2-adaptive", "B2 with a weaker prior, W = 10"),
+        ("B3-adaptive", "B3"),
+        ("B3-fixed", "B3 on a fixed schedule (H3 test)"),
     ]
     best = {s: min(cost[(m, *s)] for m, _ in names) for s in SETTINGS}
     body = ""
@@ -488,14 +522,14 @@ slide(
     "Methodology · Belief and methods", "Four ways to handle the person's reliability",
     """<table class="words"><thead><tr><th>Method</th><th>Reliability it uses</th>
 <th>When it audits</th></tr></thead><tbody>
-<tr><th>B0</th><td>A fixed value c from {1, .9, .8, .7, .6}; <em>tuned</em> B0 is the
-cheapest on development data</td><td>Never</td></tr>
-<tr><th>B1</th><td>The mean of a belief over all audits, starting from tuned B0's
+<tr><th>B0</th><td>A fixed value c from {1, .9, .8, .7, .6}; the cheapest on
+development data</td><td>Never</td></tr>
+<tr><th>B1</th><td>The mean of a belief over all audits, starting from B0's
 value</td><td>At each task's start</td></tr>
 <tr><th>B2</th><td>The same belief over the last W tasks only</td>
 <td>At each task's start</td></tr>
 <tr><th>B3</th><td>Samples ρ from the belief inside a rollout planner</td>
-<td>Adaptive: planner decides. Fixed: B2's schedule</td></tr></tbody></table>
+<td>When the planner decides</td></tr></tbody></table>
 <div class="strip"><p><b>Belief:</b> Beta(α₀ + Σy, β₀ + Σ(1 − y)), where y = 1 if an
 audited answer was right. Only audits update it.</p>
 <p><b>B0 to B2</b> choose modules with GraphQuery and stop asking with
@@ -562,10 +596,10 @@ slide(
     + card("Forgetting old audits cost more after a drop",
            f"<p>{interval(h2_drop)} after the drop to .7, but {num(h2_rise[0])} after "
            "the rise, at q = .16.</p>", '<span class="no">H2 · Contradicted</span>')
-    + card("Adaptive audits beat a fixed schedule",
+    + card("Choosing when to audit beat a fixed schedule",
            f"<p>{interval(h3)} <span class=\"nw\">at q = v = .32</span>, with equal success.</p>",
            '<span class="ok">H3 · Supported</span>')
-    + """</div><p class="lead">Both versions of B3 cost 27 to 36% less than tuned B0
+    + """</div><p class="lead">B3 cost 27 to 35% less than B0
 in every price setting.</p><p class="note">Differences in cost per task with 95%
 intervals. Negative favors the first method. Each hypothesis was tested at the prices
 shown.</p>""",
@@ -579,16 +613,16 @@ slide(
     "Results · H1 supported · q = .32, v = .08",
     "Learning beat a wrong value, not a tuned one",
     f"""<div class="row"><div class="card chart"><p class="legend"><span
-style="background:{BLUE}"></span>B1 − plausible wrong B0 <span
-style="background:{ORANGE}"></span>B1 − tuned B0, beyond audit spend</p>{h1_chart()}
+style="background:{BLUE}"></span>B1 − plausible wrong value <span
+style="background:{ORANGE}"></span>B1 − B0, beyond audit spend</p>{h1_chart()}
 </div><div class="stack">"""
-    + stat("6 of 6", "scenarios where B1 beat a plausible wrong B0")
-    + stat(num(c1_top), "highest upper end against tuned B0, inside the +0.5 margin",
+    + stat("6 of 6", "scenarios where B1 beat a plausible wrong value")
+    + stat(num(c1_top), "highest upper end against B0, inside the +0.5 margin",
            ORANGE)
     + stat(f"{num(min(others))} to {num(max(others))}",
-           "pooled cost over tuned B0, audits included, in the other three price "
+           "pooled cost over B0, audits included, in the other three price "
            f"settings; here {num(pooled[(0.32, 0.08)][0])}", GREY)
-    + """</div></div><p class="note">B1 starts from tuned B0's value, so much of its
+    + """</div></div><p class="note">B1 starts from B0's tuned value, so much of its
 win comes from a good starting point. Dashed line: the +0.5 margin.</p>""",
     F,
 )
@@ -627,12 +661,12 @@ the interval includes 0.</p>""",
 
 slide(
     "Results · H3 supported · q = v = .32",
-    "Adaptive audits won, probably by auditing less",
+    "Choosing when to audit won, probably by auditing less",
     f"""<div class="row" style="gap:32px"><div class="card chart"><p class="tag">Final
-test: adaptive − fixed audits</p>{h3_chart()}</div><div class="card chart"><p
+test: B3 − B3 on a fixed schedule</p>{h3_chart()}</div><div class="card chart"><p
 class="tag">Exploratory: cost per task, development seeds</p>{no_audit_chart()}</div>
 </div><div class="cols2 facts">"""
-    + stat(".62 vs .98", "audits per task, adaptive vs fixed, at q = v = .32")
+    + stat(".62 vs .98", "audits per task, B3 vs the fixed schedule, at q = v = .32")
     + stat("No audits: cheapest", "in a check we added after the final test. It is not "
            "part of the frozen plan.", GREY)
     + """</div><p class="note">Left: pooled over the six scenarios; the H3 test is the
@@ -663,7 +697,7 @@ slide(
            "own failures cost nothing extra to learn from.</li><li><b>A better estimate "
            "is not a better decision.</b> It helps only if the decision rule uses it "
            "well.</li></ul>", "Lessons")
-    + card("", "<ul><li>One simulated person, a perfect checker and AND graphs only"
+    + card("", "<ul><li>One simulated person and a perfect checker; main tests on AND graphs only"
            "</li><li>Bad first guesses were tried only in exploratory checks</li><li>We did not "
            "test separately which part of B3 brings the saving</li><li>B3's results "
            "hold for a timeout cost of 10 only</li></ul>", "Limitations")
@@ -693,6 +727,7 @@ slide(
     '<div class="cols3 tall">'
     + card("İbrahim Bancar", "<ul><li>Planner B3 and its revision</li><li>Cost model "
            "and computation time</li><li>Horizon and prior tests, with Alperen</li>"
+           "<li>Physical Fetch pilot</li>"
            "<li>Analysis of C7 to C9</li></ul>", "H3 · Planner")
     + card("Furkan Kırteke", "<ul><li>Reproduction of the reference figure</li>"
            "<li>Simulator, audit pool and leakage tests</li><li>Fallback planner and "
@@ -709,17 +744,17 @@ slide(
     "Backup · Criteria", "Each hypothesis had one test, fixed before the run",
     """<table class="words"><thead><tr><th>Test</th><th>Supported if</th>
 <th>Contradicted if</th></tr></thead><tbody>
-<tr><th>H1<br>q = .32, v = .08</th><td>B1 is cheaper than a plausible wrong B0 in at
+<tr><th>H1<br>q = .32, v = .08</th><td>B1 is cheaper than a plausible wrong value in at
 least one scenario (C2 below 0), and its cost beyond audit spend stays under +0.5 of
-tuned B0 in all six (C1)</td><td>No such C2 is below 0, or C1 is above +0.5 in some
+B0 in all six (C1)</td><td>No such C2 is below 0, or C1 is above +0.5 in some
 scenario</td></tr>
 <tr><th>H2<br>q = .16</th><td>Windowed minus stationary B3 (C6) is below 0 after the rise
 and below +0.5 at both constant reliabilities</td><td>C6 is above 0 after any
 change</td></tr>
-<tr><th>H3<br>q = v = .32</th><td>Adaptive minus fixed B3 (C7), pooled over the
+<tr><th>H3<br>q = v = .32</th><td>B3 minus B3 on a fixed schedule (C7), pooled over the
 scenarios, is below 0 and success is not lower</td><td>C7 is below 0 in none of the four
 price settings</td></tr></tbody></table><p class="note">Below or above means that the
-whole 95% interval is. A plausible wrong value is not 1, differs from tuned B0's and is
+whole 95% interval is. A plausible wrong value is not 1, differs from B0's and is
 within .2 of the true reliability. For H2 both conditions held; the analysis script,
 written before the run, gives priority to the contradiction.</p>""",
     cls="backup roomy",
@@ -741,9 +776,19 @@ scenarios. Blue: below 0. Orange: above 0. Grey: the interval includes 0.</p>"""
 )
 
 slide(
+    "Backup · Physical pilot", "Audits did not pay off when tasks were easy",
+    """<p class="lead top">A simulated Fetch arm lifts a cube (MuJoCo). A synthetic
+sensor and person suggest where it is. A simple rule, not B3, asks or executes.</p>"""
+    + fetch_table() + """<p class="note">Cost per task with 95% intervals; eight seeds,
+24 tasks per stream, q = v = .32. At least 98% of tasks succeeded in every case, so there
+was little to save. Small and exploratory, run after the final test.</p>""",
+    cls="backup",
+)
+
+slide(
     "Backup · Development of B3", "The first planner failed; two fixes repaired it",
     '<div class="row even">'
-    + stat("10.8", "cost per task of the first version; tuned B0 cost 5.4", ORANGE)
+    + stat("10.8", "cost per task of the first version; B0 cost 5.4", ORANGE)
     + stat("3.5 to 3.6", "after the fixes, with a two-task horizon and strength 10")
     + """</div><div class="row" style="gap:36px"><div class="stack" style="flex:1">"""
     + card("", "<p>It repeated failed executions. Futures now respect the failures "
@@ -751,7 +796,7 @@ slide(
     + card("", "<p>It asked about modules it was sure of when gains tied. A new "
            "reference rule values each query.</p>", "Fix 2")
     + """</div><table class="nums small"><thead><tr><th>Horizon, strength</th>
-<td>Adaptive v .08</td><td>Adaptive v .32</td><td>Fixed v .08</td><td>Fixed v .32</td></tr>
+<td>B3 v .08</td><td>B3 v .32</td><td>Fixed v .08</td><td>Fixed v .32</td></tr>
 </thead><tbody>
 <tr><th>1 task, 2 (chosen)</th><td><b>3.02</b></td><td><b>2.85</b></td><td>3.05</td><td>3.29</td></tr>
 <tr><th>1 task, 10</th><td>3.16</td><td>3.15</td><td><b>2.84</b></td><td><b>3.07</b></td></tr>
@@ -759,7 +804,7 @@ slide(
 <tr><th>2 tasks, 10</th><td>3.05</td><td>3.10</td><td>2.88</td><td>3.11</td></tr>
 <tr><th>4 tasks, 2</th><td>3.21</td><td>3.10</td><td>3.01</td><td>3.22</td></tr>
 </tbody></table></div><p class="note">Table: cost per task at q = .16, development seeds 0
-to 4. The choice favors the adaptive version; the fixed one preferred strength 10.</p>""",
+to 4. Fixed: B3 on a fixed audit schedule, which was cheaper with strength 10.</p>""",
     cls="backup",
 )
 

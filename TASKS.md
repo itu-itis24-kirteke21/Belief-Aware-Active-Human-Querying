@@ -1,9 +1,9 @@
 # Kalan işler
 
-Son güncelleme: 26 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
+Son güncelleme: 27 Aralık 2026. Takvim, proposal'ın 7. bölümündeki
 takvimdir. Bir maddeyi bitirince `[x]` yapın ve yanına commit'ini yazın.
 Bir karar aldıysanız onu [docs/DECISIONS.md](docs/DECISIONS.md)'ye de yazın.
-Sıradaki karar numarası **D54**. Maddeler kişinin baş harfiyle anılır:
+Sıradaki karar numarası **D55**. Maddeler kişinin baş harfiyle anılır:
 F0, Furkan'ın 0. maddesi; A1, Alperen'in 1. maddesi; I4, İbrahim'in 4.
 maddesi.
 
