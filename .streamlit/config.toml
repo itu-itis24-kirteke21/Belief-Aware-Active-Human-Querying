@@ -11,3 +11,7 @@ toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+# Skip the e-mail question Streamlit asks on its first run.
+showEmailPrompt = false

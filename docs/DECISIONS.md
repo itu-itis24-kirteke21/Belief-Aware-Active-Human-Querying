@@ -1620,3 +1620,15 @@ settles the driver change that D31 left open.
 - **Status:** prepared by Alperen, 2026-12-26. İbrahim and Furkan have not
   reviewed it yet.
 - **Evidence:** `report/ieee/`, `slides/`.
+
+## D51. The demo starts without Streamlit's e-mail question (2026-12-27)
+
+- **Decision:** `.streamlit/config.toml` sets `showEmailPrompt = false`
+  under `[server]`.
+- **Why:** on its first run Streamlit asks for an e-mail address and saves
+  the answer in the user's home folder. On Furkan's computer that write was
+  denied and the demo did not start. The demo needs neither the question nor
+  the folder.
+- **Status:** agreed with Furkan, 2026-12-27 (pending team).
+- **Evidence:** `.streamlit/config.toml`; with the setting, the server
+  started on the same computer without the question.
