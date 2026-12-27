@@ -1704,3 +1704,39 @@ settles the driver change that D31 left open.
 - **Status:** prepared by Alperen, 2026-12-27. İbrahim and Furkan have not
   reviewed it yet.
 - **Evidence:** `docs/fetch_abc/`, `report/ieee/`, `slides/`.
+
+## D55. Ten slides in the talk (2026-12-27)
+
+- **Context.** The deck had 17 main slides and the script ran to 6:55 of the
+  7 minutes allowed.
+- **Decision.** Ten main slides: Furkan 1-3 (problem; related work, gap and
+  hypotheses; simulator and costs), Alperen 4-6 (baselines and setup, H1, H2),
+  İbrahim 7-10 (planner, B3 against B2 on the same audits, H3, discussion and
+  conclusion). The simulator and the setup come before the first result. The
+  other slides are in a separate file, `YZV406E_Backup_Slides`, for questions. The report's sentence on who presents
+  what follows this order; the division of work does not change.
+- **New chart:** slide 8 shows the cost parts of B2 and B3 in the controlled runs
+  of the final test (C8). Nothing was rerun.
+- **Status:** order chosen by Alperen, 2026-12-27. İbrahim and Furkan have not
+  reviewed it yet.
+- **Evidence:** `slides/`, `report/ieee/`.
+
+## D56. What a perfect estimate is worth to B3 (2026-12-27)
+
+- **Question.** Should the audits be improved? An upper reference: B3 is told the
+  true reliability of every task for free and never audits (arm `known` of
+  `report/ieee/no_audit_check.py`). It reads the hidden schedule, so it is a
+  diagnostic, not a method (D18). Development seeds 0-9, q = v = 0.32.
+- **Result.** It cost 4.34 per task: 0.75 [0.60, 0.90] more than B3 at its tuned
+  start without audits (3.59), with 9.8 questions per task instead of 7.9, and
+  0.56 [0.40, 0.74] less than B3 from 0.6
+  without audits (4.91).
+- **Decision.** The audits and B3 stay as they are. From a good start a better
+  estimate does not lower this planner's cost; the decision rule is the limit,
+  and it stays future work. Changing the method after the final test would also
+  need a new final test on new seeds. The report has one paragraph on this.
+- **Limits.** Exploratory, planned after the final test, one price setting, no
+  final seeds read.
+- **Status:** prepared by Alperen, 2026-12-27. İbrahim and Furkan have not
+  reviewed it yet.
+- **Evidence:** `report/ieee/known_reliability_b3.csv`, `report/ieee/`.

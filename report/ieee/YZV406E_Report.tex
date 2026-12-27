@@ -680,6 +680,14 @@ error .13 against .18) but not the cost. The insurance that B1 got from audits
 B3 already weighs the price of a question and the steps left, so a low estimate
 hurts it less than B0.
 
+\textbf{A perfect estimate.} Would better audits help? On the same seeds and
+prices we told B3 the true reliability of every task for free. This is a
+diagnostic, not a method. It cost 4.34, which is 0.75 [0.60, 0.90] \emph{more} than B3 at its
+tuned start without audits, because it asked more questions (9.8 against 7.9 per
+task), and 0.56 [0.40, 0.74] less than B3 from .6 without audits. So from a good start a perfect
+estimate did not make this planner cheaper: the limit seems to be how it uses the
+estimate. From a bad start there is something to gain, but B3's own audits did not reach it.
+
 \subsection{Why the Planner Is Cheaper}
 With the same audits, B3 cost 1.93 [1.76, 2.08] and 2.32 [2.20, 2.44] less than
 B2 at $q=.16$ and .32 (C8), with 5 points higher success.
@@ -775,6 +783,8 @@ mixed graphs, reliability that differs between modules, an imperfect checker,
 a physical task that is hard enough for B3 to matter, and
 finally a study with real people.
 
+% Keep each name on the same page as its list.
+\makeatletter\@beginparpenalty=10000\makeatother
 \section{Team Roles and Individual Contributions}
 We divided the work by hypothesis, as planned in our proposal. Each member was
 responsible for one hypothesis, from the design of its test to its analysis, and
@@ -804,7 +814,7 @@ Final test run & A & I, F\\
 Analysis of H1 (C1--C3) & F & --\\
 Analysis of H2 (C4--C6, C10) & A & --\\
 Analysis of H3 (C7--C9) & I & --\\
-Exploratory check without audits & A & --\\
+Exploratory checks: no audits, perfect estimate & A & --\\
 Exploratory check of start values & F & --\\
 Physical Fetch pilot and its demo & I & --\\
 Failure analysis, report, presentation & all & --\\
@@ -845,15 +855,15 @@ controlled runs, and the paired bootstrap.
 belief, and the uniform draw that replaced it.
 \item Timeout sensitivity and Workload-Aware control; price settings and freeze,
 with \.{I}brahim; the final test run.
-\item Analysis of C4--C6 and C10, the H2 results, the statistics, and the failure analysis of the windowed belief; the check without audits
-(Table~\ref{tab:noaudit}).
+\item Analysis of C4--C6 and C10, the H2 results, the statistics, and the failure analysis of the windowed belief; the checks without audits
+(Table~\ref{tab:noaudit}) and with a perfect estimate.
 \end{itemize}
 
 \textbf{Shared work.} We made the design decisions together, including the
 criteria and the freeze, and all three of us worked on the report and the
-presentation. In the presentation, \.{I}brahim covers the methods, the planner,
-H3 and the failures; Furkan the problem, the reference, H1 and the conclusion;
-and Alperen the simulator, the design, the results overview and H2.
+presentation. In the presentation, Furkan covers the
+problem, the reference and the simulator; Alperen the baselines, the experiments, H1 and
+H2; and \.{I}brahim the planner, H3, the discussion and the conclusion.
 \code{TASKS.md} and \code{docs/DECISIONS.md} in the code archive document the
 items and decisions. All commits from 6 to 25 December, including those for
 \.{I}brahim's and Alperen's items, were made from Furkan's accounts, so the Git

@@ -1,5 +1,7 @@
 """Build the presentation slides (HTML, then PDF through headless Chrome).
 
+Writes the ten slides of the talk and, in a separate file, the backup slides.
+
 Run from the repository root of the `project` branch:
     python slides/build_slides.py
 
@@ -19,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FINAL = ROOT / "docs/final_evaluation/final"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-NAME = "YZV406E_Slides"
+MAIN = 10  # slides in the talk; the rest go to a separate file for questions
 
 INK, INK2, GRID = "#14213D", "#4A5268", "#DEDACF"
 BLUE, ORANGE, GREEN, YELLOW, GREY = (
@@ -279,7 +281,43 @@ def breakdown_chart():
     return svg(w, 34 + step * len(BREAK), out, "Cost per task by component")
 
 
-def scenario_chart():
+def same_audits_chart():
+    t = tasks[tasks["run"] == "controlled"]
+    w, left, vmax, thick = 660, 130, 7.0, 34
+    parts = [
+        ("query_cost", 1, BLUE, "questions"),
+        ("failed_executions", 1, GREEN, "failed executions"),
+        ("timed_out", 10, YELLOW, "timeouts"),
+    ]
+    out, lx = [], left
+    for _, _, colour, name in parts:
+        out.append(
+            f'<rect x="{lx}" y="4" width="13" height="13" rx="3" fill="{colour}"/>'
+        )
+        out.append(text(lx + 19, 16, name, size=15, fill=INK2))
+        lx += 34 + len(name) * 8.1
+    y = 48
+    for q in (0.16, 0.32):
+        for m, name in (("B2", "B2"), ("B3-windowed", "B3")):
+            rows = t[(t["method"] == m) & (t["q"] == q)]
+            x = left
+            label = f"{name}, q = {dot(q)}"
+            out.append(text(left - 14, y + thick / 2 + 6, label, anchor="end", weight=600))
+            for column, k, colour, _ in parts:
+                size = k * rows[column].mean() / vmax * (w - left - 50)
+                out.append(
+                    f'<rect x="{x:.1f}" y="{y}" width="{max(size - 2, 1):.1f}" '
+                    f'height="{thick}" fill="{colour}"/>'
+                )
+                x += size
+            shown = f"{rows['cost'].mean():.2f}"
+            out.append(text(x + 8, y + thick / 2 + 6, shown, weight=600))
+            y += 62
+        y += 34
+    return svg(w, y - 30, out, "Cost per task with the same audits")
+
+
+def scenario_chart(cls=""):
     curves = {
         "Constant .9": [(0, 0.9), (60, 0.9)],
         "Constant .7": [(0, 0.7), (60, 0.7)],
@@ -309,7 +347,7 @@ def scenario_chart():
         cells.append(
             f'<div class="card mini"><b>{name}</b>{svg(200, 88, out, name)}</div>'
         )
-    return '<div class="minis">' + "".join(cells) + "</div>"
+    return f'<div class="minis {cls}">' + "".join(cells) + "</div>"
 
 
 CONTRASTS = {
@@ -407,8 +445,9 @@ SLIDES = []
 
 def slide(kicker, title, body, speaker="", cls=""):
     n = len(SLIDES) + 1
+    number = n if n <= MAIN else f"Backup {n - MAIN}"
     foot = (
-        f'<footer><span>{speaker}</span><span>{n}</span></footer>' if n > 1 else ""
+        f'<footer><span>{speaker}</span><span>{number}</span></footer>' if n > 1 else ""
     )
     head = f'<p class="kicker">{kicker}</p><h1>{title}</h1>' if title else ""
     SLIDES.append(f'<section class="{cls}">{head}{body}{foot}</section>')
@@ -429,74 +468,45 @@ def stat(value, body, colour=BLUE):
 
 F, I, A = "Furkan Kırteke", "İbrahim Bancar", "Alperen Sağlam"
 
-chain = "".join(
-    (f'<line x1="{60 + 120 * i}" x2="{136 + 120 * i}" y1="40" y2="40" '
-     f'stroke="#8DB8F0" stroke-width="2.5"/>' if i < 4 else "")
-    + f'<circle cx="{38 + 120 * i}" cy="40" r="22" '
-    + (f'fill="{ORANGE}"/>' if i == 2 else 'fill="none" stroke="#8DB8F0" stroke-width="2.5"/>')
-    for i in range(5)
-)
 slide(
     "", "",
-    f"""<div class="cover">{svg(560, 80, [chain], "Five modules, one failing")}
-<div><p class="kicker">YZV406E Robotics · Fall 2026 · Final project</p>
-<h1>Belief-aware active human querying</h1>
-<p class="sub">for modular robot failure recovery</p></div>
-<p><b>İbrahim Bancar · Furkan Kırteke · Alperen Sağlam</b><br>
-Istanbul Technical University, AI and Data Engineering</p></div>""",
-    cls="dark",
+    """<div class="cover"><div><p class="kicker">YZV406E Robotics · Fall 2026 · Final
+project</p><h1>Belief-aware active human querying</h1>
+<p class="sub">for modular robot failure recovery</p>
+<p class="names"><b>İbrahim Bancar · Furkan Kırteke · Alperen Sağlam</b><br>
+Istanbul Technical University, AI and Data Engineering</p></div>
+<div class="stack"><p class="kicker">Introduction and motivation</p>
+<h2>A failing robot can try again, ask, or check</h2>"""
+    + card("Execute", "<p>Try the task again. A failure costs 1.</p>")
+    + card("Query", "<p>Ask the person, such as where the food is.</p>")
+    + card("Audit", "<p>Pay to check whether an earlier answer was right.</p>")
+    + """<p>The person's reliability is hidden and may change.</p></div></div>""",
+    F, "dark",
 )
 
 slide(
-    "Introduction and motivation", "A failing robot can try again, ask, or check",
+    "Background and related work · Research gap and objectives",
+    "How far should a robot trust a person it cannot measure?",
     '<div class="cols3">'
-    + card("Execute", "<p>Run the task again with the current module outputs.</p>"
-           '<p class="price">Costs 1 if it fails</p>')
-    + card("Query", "<p>Ask the person about one module, such as where the food is.</p>"
-           '<p class="price">Price q: .16 or .32</p>')
-    + card("Audit", "<p>Pay to check whether an earlier answer was right.</p>"
-           '<p class="price">Price v: .08 or .32</p>')
-    + """</div><p class="lead">The person's reliability is hidden and may change.
-Checking an old answer cannot fix a finished task, but it shows how far to trust
-the next answer.</p>""",
-    F,
-    cls="roomy",
-)
-
-slide(
-    "Background and related work", "Earlier work covers parts of this problem",
-    """<table class="words"><thead><tr><th>Topic</th><th>Work</th>
-<th>How our problem differs</th></tr></thead><tbody>
-<tr><th>Modular recovery</th><td>Banerjee et al., HRI 2026, our primary reference:
-which module to ask about, and when to stop asking</td>
-<td>There the person's reliability is fixed and known</td></tr>
-<tr><th>Asking for help</th><td>LinUCB-QG (2025), KnowNo (2023)</td>
-<td>Their doubt is about the robot's action, not the person</td></tr>
-<tr><th>Unreliable people</th><td>Dawid and Skene (1979), Yan et al. (2011),
-Hemmer et al. (2023), Beck et al. (2024), Seo and Kia (2025)</td>
-<td>They estimate labels, models or locations; we check an answer whose task is
-over</td></tr>
-<tr><th>Value of information</th><td>Howard (1966), Huan and Marzouk (2016)</td>
-<td>We use a cheaper rollout, in which audits compete for the robot's steps</td></tr>
-</tbody></table>""",
-    F,
-    cls="roomy",
-)
-
-slide(
-    "Research gap and objectives",
-    "When should the robot execute, ask, or audit an old answer?",
-    """<p class="lead top">We found no method that learns a changing human
-reliability from paid checks and lets those checks compete with questions and
-executions for the same steps.</p><div class="cols3">"""
+    + card("", "<p>Banerjee et al., HRI 2026: a robot made of modules chooses which "
+           "module to ask a person about. The person's reliability is fixed and "
+           "known.</p>", "Our main reference")
+    + card("", "<p><b>Asking for help</b> (LinUCB-QG, KnowNo): doubt about the action, "
+           "not the person.</p><p><b>Unreliable people</b> (Dawid and Skene, Beck et "
+           "al., Seo and Kia): estimate labels or locations.</p>", "Related work")
+    + card("", "<p>We found no method that learns a changing reliability from paid "
+           "checks, and lets them compete with questions and executions.</p>",
+           "Research gap")
+    + """</div><p class="kicker" style="margin:26px 0 12px">Objectives: three
+hypotheses</p><div class="cols3">"""
     + card("", "<p>Learning reliability from audits costs less than a wrong fixed "
            "value.</p>", "H1 · Furkan")
     + card("", "<p>Weighting recent audits more helps after reliability "
            "changes.</p>", "H2 · Alperen")
-    + card("", "<p>In some price settings, choosing when to audit by its effect on "
-           "later decisions costs less than a fixed schedule.</p>", "H3 · İbrahim")
+    + card("", "<p>In some price settings, choosing when to audit costs less than a "
+           "fixed schedule.</p>", "H3 · İbrahim")
     + "</div>",
-    F, "dark roomy",
+    F, "dark dense",
 )
 
 slide(
@@ -514,27 +524,73 @@ slide(
 v · audits + 10 · timeouts</p><p>A task times out after 40 steps. An audit checks a
 random unaudited answer from the previous five tasks, at most three per task. The
 robot chooses when to audit, not what.</p></div>""",
-    A,
+    F,
     cls="roomy tight",
 )
 
 slide(
-    "Methodology · Belief and methods", "Four ways to handle the person's reliability",
-    """<table class="words"><thead><tr><th>Method</th><th>Reliability it uses</th>
-<th>When it audits</th></tr></thead><tbody>
-<tr><th>B0</th><td>A fixed value c from {1, .9, .8, .7, .6}; the cheapest on
-development data</td><td>Never</td></tr>
-<tr><th>B1</th><td>The mean of a belief over all audits, starting from B0's
-value</td><td>At each task's start</td></tr>
-<tr><th>B2</th><td>The same belief over the last W tasks only</td>
-<td>At each task's start</td></tr>
-<tr><th>B3</th><td>Samples ρ from the belief inside a rollout planner</td>
-<td>When the planner decides</td></tr></tbody></table>
-<div class="strip"><p><b>Belief:</b> Beta(α₀ + Σy, β₀ + Σ(1 − y)), where y = 1 if an
-audited answer was right. Only audits update it.</p>
-<p><b>B0 to B2</b> choose modules with GraphQuery and stop asking with
-Query-Until-Confident, both from the reference paper.</p></div>""",
-    I,
+    "Methodology and experimental setup", "Three baselines on 480 paired streams",
+    """<div class="row" style="gap:36px"><table class="words" style="width:640px">
+<thead><tr><th>Method</th><th>Reliability it assumes</th><th>Audits</th></tr></thead>
+<tbody><tr><th>B0</th><td>A fixed value, the cheapest on development data</td>
+<td>Never</td></tr><tr><th>B1</th><td>Learned from all audits, starting from B0's
+value</td><td class="nw">Each task</td></tr><tr><th>B2</th><td>Learned from audits of the last five
+tasks</td><td class="nw">Each task</td></tr></tbody></table><div class="stack">"""
+    + stat("6 × 4 × 20 = 480", "scenarios, price settings and test seeds; 60 tasks per "
+           "stream, the same for every method")
+    + stat("Fixed first, run once", "settings and criteria; 95% intervals from a paired "
+           "bootstrap over seeds", ORANGE)
+    + "</div></div><div style=\"margin-top:26px\">" + scenario_chart("six")
+    + """<p class="note" style="margin-top:12px">True reliability over the 60 tasks. In
+end-to-end runs each method buys its own audits; in controlled runs all read the same
+ones.</p></div>""",
+    A,
+)
+
+c2_ok = sum(
+    contrast("C2", 0.32, 0.08, k,
+             right="B0(0.6)" if k == "stationary 0.7" else "B0(0.7)")[2] < 0
+    for k, _ in SCENARIOS
+)
+assert c2_ok == 6
+c1_top = max(
+    contrast("C1", 0.32, 0.08, k, "beyond_audit_cost")[2] for k, _ in SCENARIOS
+)
+pooled = [contrast("C1", *s)[0] for s in SETTINGS]
+
+slide(
+    "Results · H1 supported · q = .32, v = .08",
+    "Learning beat a wrong value, not a tuned one",
+    f"""<div class="row"><div class="card chart"><p class="legend"><span
+style="background:{BLUE}"></span>B1 − plausible wrong value <span
+style="background:{ORANGE}"></span>B1 − B0, beyond audit spend</p>{h1_chart()}
+</div><div class="stack">"""
+    + stat("6 of 6", "scenarios where B1 beat a plausible wrong value")
+    + stat(f"{num(min(pooled))} to {num(max(pooled))}",
+           "cost over B0, audits included, in the four price settings: no saving over "
+           "a tuned value",
+           ORANGE)
+    + stat("−2.19", "against B0 when both start too low, at .6: audits as insurance "
+           "(exploratory check)", GREY)
+    + """</div></div><p class="note">B1 starts from B0's tuned value, so much of its
+win comes from a good starting point. Dashed line: the +0.5 margin; the
+highest upper end is {top}. The check used development seeds, after the final
+test.</p>""".replace("{top}", num(c1_top)),
+    A,
+)
+
+slide(
+    "Results · H2 contradicted · q = .16, controlled",
+    "Forgetting old audits helped after a rise and hurt after a drop",
+    f'<div class="row"><div class="card chart">{h2_chart()}</div><div class="stack">'
+    + stat("6 vs over 29", "tasks until the estimate is back within .1 of the truth "
+           "after the drop to .7, windowed vs all audits")
+    + stat("+0.22", "of the +0.31 comes from timeouts: a lower estimate makes the "
+           "planner ask more", ORANGE)
+    + """</div></div><p class="note">B3 with a five-task window minus B3 with all
+audits, after the change; both read the same audits. Blue: below 0. Orange: above 0. Grey:
+the interval includes 0.</p>""",
+    A,
 )
 
 slide(
@@ -558,105 +614,20 @@ slide(
     cls="roomy",
 )
 
+c8 = {q: contrast("C8", q, 0.32) for q in (0.16, 0.32)}
 slide(
-    "Experimental setup", "480 paired streams, run once",
-    '<div class="row" style="gap:44px"><div>' + scenario_chart()
-    + """<p class="note" style="margin-top:16px">True reliability over the 60 tasks of a
-stream</p></div><div class="stack">"""
-    + stat("6 × 4 × 20", "scenarios, price settings and test seeds; each stream has "
-           "60 tasks with 10 modules")
-    + stat("Two run types", "<b>End-to-end:</b> each method buys its own audits. "
-           "<b>Controlled:</b> all methods read the same audits.", ORANGE)
-    + stat("95% intervals", "Paired bootstrap over seeds. Settings and criteria were "
-           "fixed before the run.", GREY)
-    + "</div></div>",
-    A,
-)
-
-c2_ok = sum(
-    contrast("C2", 0.32, 0.08, k,
-             right="B0(0.6)" if k == "stationary 0.7" else "B0(0.7)")[2] < 0
-    for k, _ in SCENARIOS
-)
-assert c2_ok == 6
-c1_top = max(
-    contrast("C1", 0.32, 0.08, k, "beyond_audit_cost")[2] for k, _ in SCENARIOS
-)
-h2_drop = contrast("C6", 0.16, 0.08, "drop 0.9-0.7")
-h2_rise = contrast("C6", 0.16, 0.08, "rise 0.7-0.9")
-h3 = contrast("C7", 0.32, 0.32)
-
-slide(
-    "Results · Final test", "Two hypotheses held; one was contradicted",
-    '<div class="cols3">'
-    + card("Learning beat a wrong fixed value",
-           "<p>In all six scenarios, at <span class=\"nw\">q = .32</span> and "
-           "<span class=\"nw\">v = .08</span>. It did not beat a tuned "
-           "value.</p>", '<span class="ok">H1 · Supported</span>')
-    + card("Forgetting old audits cost more after a drop",
-           f"<p>{interval(h2_drop)} after the drop to .7, but {num(h2_rise[0])} after "
-           "the rise, at q = .16.</p>", '<span class="no">H2 · Contradicted</span>')
-    + card("Choosing when to audit beat a fixed schedule",
-           f"<p>{interval(h3)} <span class=\"nw\">at q = v = .32</span>, with equal success.</p>",
-           '<span class="ok">H3 · Supported</span>')
-    + """</div><p class="lead">B3 cost 27 to 35% less than B0
-in every price setting.</p><p class="note">Differences in cost per task with 95%
-intervals. Negative favors the first method. Each hypothesis was tested at the prices
-shown.</p>""",
-    A,
-    cls="roomy",
-)
-
-pooled = {s: contrast("C1", *s) for s in SETTINGS}
-others = [pooled[s][0] for s in SETTINGS if s != (0.32, 0.08)]
-slide(
-    "Results · H1 supported · q = .32, v = .08",
-    "Learning beat a wrong value, not a tuned one",
-    f"""<div class="row"><div class="card chart"><p class="legend"><span
-style="background:{BLUE}"></span>B1 − plausible wrong value <span
-style="background:{ORANGE}"></span>B1 − B0, beyond audit spend</p>{h1_chart()}
-</div><div class="stack">"""
-    + stat("6 of 6", "scenarios where B1 beat a plausible wrong value")
-    + stat(num(c1_top), "highest upper end against B0, inside the +0.5 margin",
-           ORANGE)
-    + stat(f"{num(min(others))} to {num(max(others))}",
-           "pooled cost over B0, audits included, in the other three price "
-           f"settings; here {num(pooled[(0.32, 0.08)][0])}", GREY)
-    + """</div></div><p class="note">B1 starts from B0's tuned value, so much of its
-win comes from a good starting point. Dashed line: the +0.5 margin.</p>""",
-    F,
-)
-
-slide(
-    "Results · Exploratory · q = v = .32",
-    "Audits are insurance against a bad first guess",
-    f"""<div class="row"><div class="card chart"><p class="legend"><span
-style="background:{GREY}"></span>B0, no audits <span
-style="background:{BLUE}"></span>B1, one audit per task</p>{start_chart()}
-</div><div class="stack">"""
-    + stat("−1.95", "per task when both start at .6, which is too low")
-    + stat("+0.27 to +0.30", "per task when the start is good (.8 or .9): the price "
-           "of the insurance", ORANGE)
-    + stat("No gain for B3", "from .6, audits changed its cost by +0.06, "
-           "interval −0.11 to +0.25", GREY)
-    + """</div></div><p class="note">Cost per task, ten development seeds, run after the
-final test and not part of the frozen plan. At q = .16 B1 saved less from .6 (0.37 to
-0.61). B0 from .9 is still cheaper than B1 from .6.</p>""",
-    F,
-)
-
-slide(
-    "Results · H2 contradicted · q = .16, controlled",
-    "Forgetting old audits helped after a rise and hurt after a drop",
-    f'<div class="row"><div class="card chart">{h2_chart()}</div><div class="stack">'
-    + stat("6 vs over 29", "tasks until the estimate is back within .1 of the truth "
-           "after the drop to .7, windowed vs all audits")
-    + stat("+0.22", "of the +0.31 comes from timeouts: a lower estimate makes the "
-           "planner ask more", ORANGE)
-    + """</div></div><p class="note">B3 with a five-task window minus B3 with all
-audits, after the change; both read the same audits. Blue: below 0. Orange: above 0. Grey:
-the interval includes 0.</p>""",
-    A,
+    "Results · Same audits, controlled runs",
+    "With the same audits, B3 cost about 40% less than B2",
+    f'<div class="row"><div class="card chart">{same_audits_chart()}</div>'
+    '<div class="stack">'
+    + stat(num(c8[0.16][0]), f"per task at q = .16, {interval(c8[0.16])[6:]}")
+    + stat(num(c8[0.32][0]), f"per task at q = .32, {interval(c8[0.32])[6:]}")
+    + card("Where it saves", "<p>B2 can trust a wrong answer and keep failing. B3 has "
+           "fewer failed executions and timeouts.</p>")
+    + """</div></div><p class="note">Cost per task without audit prices, mean of the six
+scenarios. Both methods read the same audits, so this gap does not come from auditing. We
+did not test which part of B3 brings it.</p>""",
+    I,
 )
 
 slide(
@@ -675,55 +646,26 @@ last row. Right: q = v = .32, ten development seeds.</p>""",
 )
 
 slide(
-    "Results · Failure analysis", "B3 saves on failed executions and timeouts",
-    f'<div class="row"><div class="card chart">{breakdown_chart()}</div>'
-    '<div class="stack">'
-    + card("Execution loop", "<p>B0 to B2 trust a wrong answer: about 25 questions and "
-           "15 failed executions until the step limit.</p>")
-    + card("Query loop", "<p>With a low estimate the robot is never sure enough. The "
-           "oracle times out in 66% of tasks at reliability .6, B3 in 18%.</p>")
-    + """</div></div><p class="note">Cost per task, end to end, mean of all 24 cells.
-With the same audits B3 cost 1.93 and 2.32 less than B2 at q = .16 and .32, so this gap is
-not evidence for auditing.</p>""",
-    I,
-)
-
-slide(
-    "Discussion", "What the results mean, and their limits",
-    '<div class="cols2 tall">'
-    + card("", "<ul><li><b>Audits are insurance.</b> With data from similar users, a tuned "
-           "value is hard to beat. Without it, audits can limit the loss from a bad "
-           "guess.</li><li><b>Use free evidence first.</b> The robot's "
-           "own failures cost nothing extra to learn from.</li><li><b>A better estimate "
-           "is not a better decision.</b> It helps only if the decision rule uses it "
-           "well.</li></ul>", "Lessons")
-    + card("", "<ul><li>One simulated person and a perfect checker; main tests on AND graphs only"
-           "</li><li>Bad first guesses were tried only in exploratory checks</li><li>We did not "
-           "test separately which part of B3 brings the saving</li><li>B3's results "
-           "hold for a timeout cost of 10 only</li></ul>", "Limitations")
-    + "</div>",
-    I,
-    cls="roomy",
-)
-
-slide(
-    "Conclusion", "A planner that uses its own failures cut the cost by about a third",
+    "Discussion · Conclusion and future work",
+    "A planner that uses its own failures cut the cost by about a third",
     '<div class="cols3">'
-    + card("", "<p>Learning beat a wrong fixed value, not a tuned one. In an exploratory "
-           "check, audits insured B1 against a bad first guess.</p>",
-           "H1 · Supported")
-    + card("", "<p>Recent audits tracked changes faster, yet cost more after a "
-           "drop.</p>", "H2 · Contradicted")
-    + card("", "<p>Choosing when to audit beat a fixed schedule when audits were "
-           "expensive. Auditing less may do as well.</p>", "H3 · Supported")
-    + """</div><p class="lead"><b>Next:</b> a stopping rule that weighs the next
-question against the steps left, audits as insurance tested on new seeds,
-and a study with real people.</p>""",
-    F, "dark roomy",
+    + card("", "<ul><li><b>H1 supported:</b> learning beat a wrong value, not a tuned "
+           "one</li><li><b>H2 contradicted:</b> recent audits tracked faster, but cost "
+           "more after a drop</li><li><b>H3 supported:</b> choosing when to audit won, "
+           "probably by auditing less</li></ul>", "Conclusion")
+    + card("", "<ul><li>Audits are insurance against a bad guess, not a free gain</li>"
+           "<li>Use free evidence, such as failures, before paid checks</li><li>A better "
+           "estimate is not always a better decision</li></ul>", "Discussion: lessons")
+    + card("", "<ul><li>One simulated person and a perfect checker</li><li>Main tests on "
+           "AND graphs only</li><li>B3 tested at one timeout cost</li></ul>",
+           "Discussion: limits")
+    + """</div><p class="lead"><b>Next:</b> a stopping rule that weighs the next question
+against the steps left, audits valued over many tasks, and a study with real people.</p>""",
+    I, "dark dense",
 )
 
 slide(
-    "Team", "Roles and individual contributions",
+    "Backup · Team", "Roles and individual contributions",
     '<div class="cols3 tall">'
     + card("İbrahim Bancar", "<ul><li>Planner B3 and its revision</li><li>Cost model "
            "and computation time</li><li>Horizon and prior tests, with Alperen</li>"
@@ -737,7 +679,58 @@ slide(
            "<li>Analysis of C4 to C6 and C10</li></ul>", "H2 · Baselines and protocol")
     + """</div><p class="note">Shared: design decisions, failure analysis, report and
 presentation.</p>""",
-    cls="roomy",
+    cls="backup roomy",
+)
+
+slide(
+    "Backup · Related work", "Earlier work covers parts of this problem",
+    """<table class="words"><thead><tr><th>Topic</th><th>Work</th>
+<th>How our problem differs</th></tr></thead><tbody>
+<tr><th>Modular recovery</th><td>Banerjee et al., HRI 2026, our primary reference:
+which module to ask about, and when to stop asking</td>
+<td>There the person's reliability is fixed and known</td></tr>
+<tr><th>Asking for help</th><td>LinUCB-QG (2025), KnowNo (2023)</td>
+<td>Their doubt is about the robot's action, not the person</td></tr>
+<tr><th>Unreliable people</th><td>Dawid and Skene (1979), Yan et al. (2011),
+Hemmer et al. (2023), Beck et al. (2024), Seo and Kia (2025)</td>
+<td>They estimate labels, models or locations; we check an answer whose task is
+over</td></tr>
+<tr><th>Value of information</th><td>Howard (1966), Huan and Marzouk (2016)</td>
+<td>We use a cheaper rollout, in which audits compete for the robot's steps</td></tr>
+</tbody></table>""",
+    cls="backup",
+)
+
+slide(
+    "Backup · Exploratory · q = v = .32",
+    "Audits are insurance against a bad first guess",
+    f"""<div class="row"><div class="card chart"><p class="legend"><span
+style="background:{GREY}"></span>B0, no audits <span
+style="background:{BLUE}"></span>B1, one audit per task</p>{start_chart()}
+</div><div class="stack">"""
+    + stat("−1.95", "per task when both start at .6, which is too low")
+    + stat("+0.27 to +0.30", "per task when the start is good (.8 or .9): the price "
+           "of the insurance", ORANGE)
+    + stat("No gain for B3", "from .6, audits changed its cost by +0.06, "
+           "interval −0.11 to +0.25", GREY)
+    + """</div></div><p class="note">Cost per task, ten development seeds, run after the
+final test and not part of the frozen plan. At q = .16 B1 saved less from .6 (0.37 to
+0.61). B0 from .9 is still cheaper than B1 from .6.</p>""",
+    cls="backup",
+)
+
+slide(
+    "Backup · Failure analysis", "B3 saves on failed executions and timeouts",
+    f'<div class="row"><div class="card chart">{breakdown_chart()}</div>'
+    '<div class="stack">'
+    + card("Execution loop", "<p>B0 to B2 trust a wrong answer: about 25 questions and "
+           "15 failed executions until the step limit.</p>")
+    + card("Query loop", "<p>With a low estimate the robot is never sure enough. The "
+           "oracle times out in 66% of tasks at reliability .6, B3 in 18%.</p>")
+    + """</div></div><p class="note">Cost per task, end to end, mean of all 24 cells.
+With the same audits B3 cost 1.93 and 2.32 less than B2 at q = .16 and .32, so this gap is
+not evidence for auditing.</p>""",
+    cls="backup",
 )
 
 slide(
@@ -959,27 +952,46 @@ sub, sup {{ line-height: 0; font-size: 70% }}
 .panel {{ font-size: 17px; font-weight: 600 }}
 .refs {{ font-size: 17px; line-height: 1.35; padding-left: 28px }}
 .refs li {{ margin-bottom: 8px }}
-.cover {{ display: flex; flex-direction: column; justify-content: space-between;
-  height: 100%; padding: 24px 0 }}
-.cover h1 {{ font-size: 62px; margin: 0 0 8px; max-width: 900px }}
-.cover .sub {{ font-size: 29px }}
+.minis.six {{ grid-template-columns: repeat(6, 1fr); gap: 12px }}
+.six .mini {{ padding: 12px 10px 8px; font-size: 16px }}
+.cover {{ display: grid; grid-template-columns: 1.1fr 1fr; gap: 70px; height: 100%;
+  align-items: center }}
+.cover h1 {{ font-size: 56px; margin: 0 0 10px }}
+.cover .sub {{ font-size: 27px }}
+.cover .names {{ margin-top: 90px }}
+.cover h2 {{ text-wrap: balance; font-size: 29px; line-height: 1.25; margin-top: -14px }}
+.cover .stack {{ gap: 18px }}
+.cover .card {{ padding: 18px 24px }}
+.cover .card h3 {{ margin-bottom: 4px }}
+.cover .card p {{ margin: 0 }}
+.dark .card b, .dark .card li b {{ color: #F7F5F0 }}
+.dense .lead {{ font-size: 23px; margin-top: 26px }}
+.dense .card {{ padding: 20px 22px; font-size: 19px; line-height: 1.36 }}
+.dense .card p + p + p {{ margin-top: 8px }}
 svg text {{ font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
   font-variant-numeric: tabular-nums }}
 svg {{ display: block; max-width: 100%; height: auto }}
 """
 
-if __name__ == "__main__":
+
+
+def build(name, slides):
     page = (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         "<title>Belief-aware active human querying</title>"
-        f"<style>{CSS}</style></head><body>{''.join(SLIDES)}</body></html>"
+        f"<style>{CSS}</style></head><body>{''.join(slides)}</body></html>"
     )
     page = re.sub(r"(?<=\w)'(?=\w)|(?<=s)'(?= )", "’", page)
-    html = HERE / f"{NAME}.html"
+    html = HERE / f"{name}.html"
     html.write_text(page, encoding="utf-8")
     subprocess.run(
         [CHROME, "--headless", "--disable-gpu", "--no-pdf-header-footer",
-         f"--print-to-pdf={HERE / (NAME + '.pdf')}", html.as_uri()],
+         f"--print-to-pdf={HERE / (name + '.pdf')}", html.as_uri()],
         check=True, capture_output=True, timeout=90,
     )
-    print(len(SLIDES), "slides")
+    print(name, len(slides), "slides")
+
+
+if __name__ == "__main__":
+    build("YZV406E_Slides", SLIDES[:MAIN])
+    build("YZV406E_Backup_Slides", SLIDES[MAIN:])

@@ -17,11 +17,19 @@ arm and price setting):
 With `--start 0.6` the belief starts from that mean instead of the tuned one
 (same strength and window); `wrong_start_b3.csv` holds that run:
     ... no_audit_check.py OUT.csv --start 0.6 --arms never adaptive
+
+A fifth arm, `known`, is a privileged diagnostic, not a method: B3 is told the
+true reliability of every task and never audits, so it shows what a perfect
+estimate is worth. `known_reliability_b3.csv` holds that run, compared with the
+recorded runs above:
+    ... no_audit_check.py OUT.csv --arms known --compare \\
+        report/ieee/no_audit_check.csv report/ieee/wrong_start_b3.csv
 """
 
 import argparse
 import json
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
@@ -38,7 +46,22 @@ ARMS = {
     "fixed": ("fixed", 1),
     "fixed-every-2": ("fixed", 2),
     "never": ("none", 1),
+    "known": ("none", 1),
 }
+
+
+@dataclass(frozen=True)
+class KnownReliability(BetaBelief):
+    """A belief fixed, almost surely, at the current task's true reliability.
+
+    It reads the hidden schedule, which no policy may (D18).
+    """
+
+    schedule: tuple[float, ...] = ()
+
+    def posterior(self, view):
+        rho = self.schedule[view.task]
+        return 1e4 * rho, 1e4 * (1 - rho)
 
 
 def run(job):
@@ -52,6 +75,8 @@ def run(job):
     if start is not None:
         strength = belief.alpha0 + belief.beta0
         belief = BetaBelief.from_mean(start, strength, belief.window)
+    if arm == "known":
+        belief = KnownReliability(1, 1, None, belief.floor, scenario.schedule)
     plan_seed = 406_000_000 + TEST * 1_000_000 + scenario.index * 1000 + seed
     mode, every = ARMS[arm]
     planner = RolloutPlanner(
@@ -70,8 +95,8 @@ def run(job):
 
 
 def summarize(tasks):
-    """Print each arm's means and the paired differences to `never`."""
-    columns = ["cost", "success", "timed_out", "n_audits", "abs_error"]
+    """Print each arm's means and the paired differences between arms."""
+    columns = ["cost", "success", "timed_out", "n_queries", "n_audits", "abs_error"]
     print(tasks.groupby("method")[columns].mean().round(3).to_string())
     pooled = per_seed(tasks.assign(scenario="pooled"), "cost")
     arms = sorted(tasks["method"].unique())
@@ -91,8 +116,9 @@ def main():
     parser.add_argument("--q", type=float, default=0.32)
     parser.add_argument("--v", type=float, default=0.32)
     parser.add_argument("--seeds", type=int, default=10)
-    parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS))
+    parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS)[:4])
     parser.add_argument("--start", type=float, help="belief mean at the start")
+    parser.add_argument("--compare", nargs="*", type=Path, default=[])
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     assert json.loads(MANIFEST.read_text())["mode"] == "final"
@@ -115,10 +141,19 @@ def main():
         "audit_cost",
         "abs_error",
     ]
-    tasks.groupby(["q", "v", "scenario", "method", "master_seed"])[
-        summary
-    ].mean().reset_index().to_csv(args.output, index=False)
-    summarize(tasks)
+    streams = (
+        tasks.groupby(["q", "v", "scenario", "method", "master_seed"])[summary]
+        .mean()
+        .reset_index()
+    )
+    streams.to_csv(args.output, index=False)
+    summarize(streams)
+    for path in args.compare:
+        old = pd.read_csv(path)
+        same = (old["q"] == args.q) & (old["v"] == args.v)
+        same &= old["master_seed"] < args.seeds
+        print(f"\nWith {path}:")
+        summarize(pd.concat([streams, old[same]]))
 
 
 if __name__ == "__main__":
