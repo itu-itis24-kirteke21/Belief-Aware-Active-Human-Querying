@@ -1797,3 +1797,41 @@ settles the driver change that D31 left open.
   18%.
 - **Status:** asked for by Furkan, 2026-12-27 (pending team).
 - **Evidence:** `report/`, `slides/`.
+
+## D61. A PowerPoint deck for the talk (2026-12-27)
+
+- **Decision:** `slides/YZV406E_Talk.pptx`, with a PDF copy, is a new ten-slide
+  deck. Furkan set its titles, order and content and gave the cover: cover;
+  motivation and related work; problem and hypotheses; methods; setup; H1; how B3
+  decides; H2; H3; conclusion, limitations and future work.
+- **D55:** the order differs from D55. `YZV406E_Slides` stays in `slides/` until
+  the team picks one deck.
+- **Speakers:** Furkan 1-3, Alperen 4-6 and 8, İbrahim 7, 9 and 10. This keeps
+  the split in the report, and the speaker notes follow it.
+- **Shown data:** the results come from the files of the final run (D47). The
+  task graph on slide 5 and the B3 decision on slide 7 are one development task
+  (scenario 2, seed 4, task index 10). Nothing was run on the test seeds.
+- **H2 wording:** slide 8 says "not supported" where the report says
+  "contradicted". The numbers are the same.
+- **Not changed:** no experiment, result, criterion or verdict.
+- **Status:** asked for by Furkan, 2026-12-27 (pending team).
+- **Evidence:** `slides/YZV406E_Talk.pptx`, `slides/YZV406E_Talk.pdf`. The
+  editable slide sources are in `presentation/ppt_master/`, which is not in git.
+
+## D62. Slide 7 redrawn, and H2 is "contradicted" on slide 8 (2026-12-27)
+
+- **Decision:** slide 7 of `YZV406E_Talk` is now one flow from left to right,
+  with a picture under each of its five steps. The first version was too hard to
+  follow. The steps appear one by one, with four clicks.
+- **H2 wording:** slide 8 and its speaker note now say "contradicted", like the
+  report. This replaces the H2 wording in D61.
+- **New example on slide 7:** the same development task as before (scenario 2,
+  seed 4, task index 10), but one step earlier. In the first example the audit
+  was cheapest (0.59) only by the luck of the 16 draws: with 4,000 worlds it
+  costs 0.60 and Execute 0.30. In the new example asking is cheapest with 16
+  worlds (0.65) and with 4,000 (0.60), and the order of all five actions is the
+  same.
+- **Not changed:** no experiment, result, criterion or verdict. Nothing was run
+  on the test seeds.
+- **Status:** asked for by Furkan, 2026-12-27 (pending team).
+- **Evidence:** `slides/YZV406E_Talk.pptx`, `slides/YZV406E_Talk.pdf`.
