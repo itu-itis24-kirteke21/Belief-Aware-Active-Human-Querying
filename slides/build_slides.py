@@ -353,7 +353,7 @@ def scenario_chart(cls=""):
 CONTRASTS = {
     "C1": "C1: B1 − B0",
     "C2": "C2: B1 − fixed value .7",
-    "C3": "C3: B1 − oracle",
+    "C3": "C3: B1 − best fixed value",
     "C4": "C4: B2 − B1, controlled*",
     "C5": "C5: B2 − B1, end to end*",
     "C6": "C6: B3, windowed − all audits*",
@@ -385,8 +385,25 @@ def fetch_table():
     )
 
 
-def contrasts_panels():
+def contrast_rows():
+    """The contrast figure's data, with C3 against the best fixed value (D60)."""
     data = pd.read_csv(FINAL / "analysis/contrasts_figure.csv")
+    c = comparisons
+    best = c[
+        (c["contrast"] == "C3")
+        & (c["right"] == "B0-best")
+        & (c["scenario"] == "pooled")
+        & (c["metric"] == "cost")
+    ].set_index(["q", "v"])
+    for i in data.index[data["contrast"] == "C3"]:
+        row = best.loc[(data.loc[i, "q"], data.loc[i, "v"])]
+        for column in ("mean_diff", "low", "high"):
+            data.loc[i, column] = row[column]
+    return data
+
+
+def contrasts_panels():
+    data = contrast_rows()
     panels = []
     for i, ((q, v), rows) in enumerate(data.groupby(["q", "v"])):
         items = []
@@ -721,8 +738,8 @@ slide(
     '<div class="stack">'
     + card("Execution loop", "<p>B0 to B2 trust a wrong answer: about 25 questions and "
            "15 failed executions until the step limit.</p>")
-    + card("Query loop", "<p>With a low estimate the robot is never sure enough. The "
-           "oracle times out in 66% of tasks at reliability .6, B3 in 18%.</p>")
+    + card("Query loop", "<p>With a low estimate the robot is never sure enough. At "
+           "reliability .6, B3 times out in 19% of tasks.</p>")
     + """</div></div><p class="note">Cost per task, end to end, mean of all 24 cells.
 With the same audits B3 cost 1.93 and 2.32 less than B2 at q = .16 and .32, so this gap is
 not evidence for auditing.</p>""",

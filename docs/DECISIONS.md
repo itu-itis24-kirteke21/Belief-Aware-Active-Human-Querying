@@ -1783,3 +1783,17 @@ settles the driver change that D31 left open.
   says that B3 cost more than the fixed schedule at v = 0.08.
 - **Status:** asked for by Furkan, 2026-12-27 (pending team).
 - **Evidence:** `report/`, `slides/`.
+
+## D60. The oracle is out of the reports and the slides (2026-12-27)
+
+- **Decision:** both reports and the backup slides no longer mention the oracle
+  (B0 with the true reliability). C3 there compares B1 only with the best fixed
+  value per scenario, and the contrast figures show that comparison.
+- **Left out by this:** B1 cost 0.91 [0.78, 1.04] less per task than the oracle at
+  q = 0.32, v = 0.08, and the oracle timed out in 66% of tasks at reliability
+  0.6. No criterion used the oracle, so no verdict changes. D47 and the files of
+  the final run keep these numbers.
+- **Correction:** B3 times out in 19% of tasks at reliability 0.6 (0.186), not
+  18%.
+- **Status:** asked for by Furkan, 2026-12-27 (pending team).
+- **Evidence:** `report/`, `slides/`.

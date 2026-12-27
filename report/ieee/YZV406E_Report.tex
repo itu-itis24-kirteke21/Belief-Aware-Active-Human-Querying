@@ -354,8 +354,8 @@ which information is collected.
 
 Some tests need a comparison run that is not a method of its own. H1 compares B1
 with the \emph{wrong fixed values}, the other values of $c$ in
-$\{1,.9,.8,.7,.6\}$. Two references use hidden information: the best fixed value
-per scenario, and an \emph{oracle} that assumes the true $\rho_k$. For H3 the same
+$\{1,.9,.8,.7,.6\}$. One reference knows the scenario:
+the best fixed value per scenario. For H3 the same
 planner runs on a \emph{fixed audit schedule}, one audit at each task's start.
 Table~\ref{tab:contrasts} lists the comparisons.
 
@@ -371,7 +371,7 @@ Table~\ref{tab:contrasts} lists the comparisons.
 \midrule
 C1 & H1 & B1 $-$ B0 & end-to-end\\
 C2 & H1 & B1 $-$ each other fixed value & end-to-end\\
-C3 & H1 & B1 $-$ best fixed value; $-$ oracle & end-to-end\\
+C3 & H1 & B1 $-$ best fixed value per scenario & end-to-end\\
 C4, C5 & H2 & B2 $-$ B1 & controlled; end-to-end\\
 C6 & H2 & B3, windowed $-$ stationary belief & controlled\\
 C7 & H3 & B3 $-$ B3 on the fixed schedule & end-to-end\\
@@ -591,11 +591,6 @@ Start & $q{=}.16$ & $q{=}.32$ & (.16, .08) & (.16, .32) & (.32, .08) & (.32, .32
 \end{tabular}
 \end{table}
 
-Knowing the true reliability did not help either. In H1's setting B1 was .91
-[.78, 1.04] cheaper than the oracle, and in no setting was it clearly costlier.
-With a correct but low reliability, Query-Until-Confident keeps asking until the
-step limit, because its threshold ignores prices.
-
 \subsection{H2: Weighting Recent Audits}
 The window helped after the rise and stayed within the margin under constant
 reliability, so both conditions for support held. But after the drop to .7 it
@@ -724,9 +719,9 @@ task costs about 31, a solved one 3. We found two loops:
 \item \textbf{Execution loop} (B0--B2). A wrong answer is trusted, and the robot
 alternates about 25 questions with 15 failed executions. In one task B1 failed
 15 times where B0 needed three questions; elsewhere the roles swap.
-\item \textbf{Query loop} (oracle, B3). With a low assumed reliability
-the robot is never confident enough and asks about 34 questions. The oracle
-times out in 66\% of tasks at reliability .6, B3 in 18\%.
+\item \textbf{Query loop} (B3). With a low assumed reliability the robot is never
+confident enough and asks about 34 questions. At reliability .6, B3 times out in
+19\% of tasks.
 \end{itemize}
 The label gap stayed between .2 and 2.7 points, so audit selection hardly
 biased the belief.

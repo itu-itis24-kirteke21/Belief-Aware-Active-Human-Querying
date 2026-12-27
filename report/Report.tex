@@ -200,8 +200,8 @@ tuned per price setting.
 
 Some tests need a comparison run that is not a method of its own: the other
 fixed values of $c$ (H1), B2 with a weaker prior (strength 2, $W=10$; H2) and
-B3 on a fixed audit schedule (H3). Two references use hidden information: the
-best fixed value per scenario, and an oracle that assumes the true reliability.
+B3 on a fixed audit schedule (H3). One reference knows the scenario:
+the best fixed value per scenario.
 
 \subsection{Belief-aware rollout (B3)}\label{sec:b3}
 At each decision B3 scores Execute, Audit (if an answer qualifies) and up to
@@ -316,7 +316,7 @@ exist.
 
 \textbf{Contrasts} (cost per task; negative favors the first).
 C1--C3 (H1): B1 minus B0, minus each other fixed value, and minus the best
-fixed value and the oracle. C4/C5 (H2): B2 minus B1, controlled and end-to-end. C6 (H2):
+fixed value per scenario. C4/C5 (H2): B2 minus B1, controlled and end-to-end. C6 (H2):
 windowed minus stationary B3, controlled. C7 (H3, main test): B3 choosing
 audit times minus fixed-schedule B3. C8 (H3, secondary): B3 minus B2,
 controlled. C9 (ablation): B3 sampling $\rho$ minus B3 using the mean. C10:
@@ -445,8 +445,7 @@ results, H2 and H3 included, hold for a penalty of 10 only.
 \textbf{Workload-Aware control (C10).} Under Workload-Aware (seeds 0--9,
 $q=.16$ and $.32$ at $v=.08$) no decision depended on the reliability. A
 failing module's query gain $\hat\rho-.1$ exceeds its price for any
-$\hat\rho\ge.5$, and asking again gains nothing. So every method, the oracle
-included, asked each failing module once and never corrected a wrong answer;
+$\hat\rho\ge.5$, and asking again gains nothing. So every method asked each failing module once and never corrected a wrong answer;
 43\% of tasks timed out. C4 and C5 were exactly 0. C1 was $-1.05$/task, but
 only because B1's audits took steps that, in the tasks that timed out, would
 otherwise have been failed executions.
@@ -521,10 +520,7 @@ Pooled, B1 cost as much as B0 ($+0.05$ [$-0.01$, $+0.12$]) with .3
 points lower success, and it was never cheaper than the fixed value .8. Learning protects
 against a wrong value but does not beat a well-tuned one, which needs
 development data from the same person. Against $c=1$, the published setting of
-a fully trusted person, B1 saved 7.5--8.1 per task in every price setting. B1
-was also .91 [.78, 1.04] cheaper than the oracle: with the correct but low
-reliability the stopping rule asks until the step limit
-(Section~\ref{sec:reproduction}).
+a fully trusted person, B1 saved 7.5--8.1 per task in every price setting.
 
 \subsection{H2: weighting recent audits}
 \emph{Owner: Alperen.} In the controlled runs at $q=.16$, windowed B3 was
@@ -598,14 +594,14 @@ the roles swap, so the pooled difference is small.
 
 \textbf{Low assumed reliability: query loops.} A low assumed reliability causes
 the opposite loop. The stopping rule then needs more agreeing answers than 40
-steps allow, so the oracle and B2 with the weaker prior time out in
-15--16\% of tasks, with
-about 34 questions each. This is why B1 beats the oracle and why faster adaptation did not help (H2).
+steps allow, so B2 with the weaker prior times out in 16\% of
+tasks, with about 33 questions each. This is why faster adaptation did not
+help (H2).
 
 \textbf{B3.} B3 halves the timeouts (4--5\%) and cuts failed executions from
 2.6 to .7 per task, because its futures treat a failed execution as evidence
 (Section~\ref{sec:b3}). Its remaining failures are query loops at
-reliability .6--.7: 18\% and 5\% of those tasks time out, with about 35
+reliability .6--.7: 19\% and 5\% of those tasks time out, with about 35
 questions each. A lower belief makes these loops more likely, which explains
 H2: after the drop to .6 (seed 23, task 56) windowed B3 asked 36 questions and
 timed out (cost 19.8) where stationary B3 solved the task with three (.48).

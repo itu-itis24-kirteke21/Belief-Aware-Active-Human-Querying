@@ -110,7 +110,7 @@ def breakdown(tasks):
 CONTRASTS = {
     "C1": "C1: B1 − B0",
     "C2": "C2: B1 − fixed value .7",
-    "C3": "C3: B1 − oracle",
+    "C3": "C3: B1 − best fixed value",
     "C4": "C4: B2 − B1, controlled*",
     "C5": "C5: B2 − B1, end to end*",
     "C6": "C6: B3, windowed − stationary*",
@@ -120,8 +120,25 @@ CONTRASTS = {
 }
 
 
+def contrast_rows():
+    """The contrast figure's data, with C3 against the best fixed value (D60)."""
+    data = pd.read_csv(FINAL / "analysis/contrasts_figure.csv")
+    c = pd.read_csv(FINAL / "comparisons.csv")
+    best = c[
+        (c["contrast"] == "C3")
+        & (c["right"] == "B0-best")
+        & (c["scenario"] == "pooled")
+        & (c["metric"] == "cost")
+    ].set_index(["q", "v"])
+    for i in data.index[data["contrast"] == "C3"]:
+        row = best.loc[(data.loc[i, "q"], data.loc[i, "v"])]
+        for column in ("mean_diff", "low", "high"):
+            data.loc[i, column] = row[column]
+    return data
+
+
 def contrasts():
-    data = pd.read_csv(FINAL / "analysis" / "contrasts_figure.csv")
+    data = contrast_rows()
     fig, axes = plt.subplots(1, 4, figsize=(7.1, 2.05), sharey=True)
     settings = list(data.groupby(["q", "v"]))
     for ax, ((q, v), rows) in zip(axes, settings):
